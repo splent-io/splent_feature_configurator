@@ -62,4 +62,4 @@ routes    = false
 # Last-resort source for the marketplace index, tried after the marketplace
 # feature and the local cache. Mirrors splent_feature_marketplace's default
 # so the two agree when installed together; empty disables the URL fallback.
-SPLENT_INDEX_URL = "https://splent-io.github.io/splent_index/index.json"
+SPLENT_INDEX_URL = "https://git.davidromero.dev/splent-io/splent_index/raw/branch/main/index.json"
