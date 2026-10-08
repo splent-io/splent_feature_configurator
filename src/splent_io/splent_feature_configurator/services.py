@@ -24,6 +24,12 @@ DEFAULT_WORKSPACE = "/workspace"
 DEFAULT_ORG = "splent-io"
 DEFAULT_PRODUCT_NAME = "my_app"
 
+# Values from the index end up in commands a person pastes into a shell, so
+# only plain DOIs and version tags are emitted, never anything a shell would
+# read as more than one word.
+_DOI_RE = re.compile(r"10\.\d{4,9}/[A-Za-z0-9._/:-]+")
+_VERSION_RE = re.compile(r"v?\d+(\.\d+)*([.+-][A-Za-z0-9.]+)*")
+
 
 class ConfiguratorService:
     """Plain service (no DB): index access + variability validation."""
@@ -288,16 +294,44 @@ class ConfiguratorService:
     # ── Command generation ────────────────────────────────────────────
 
     def commands_for(
-        self, spl_name: str, model: dict, selection: list[str], product_name: str
+        self,
+        spl_name: str,
+        model: dict,
+        selection: list[str],
+        product_name: str,
+        spl_doi: str | None = None,
+        versions: dict | None = None,
+        requires: dict | None = None,
     ) -> list[str]:
-        """The exact splent commands that build the configured product."""
+        """The exact splent commands that build the configured product.
+
+        The recipe is pasted as one block, so it works from any state and no
+        line prompts. It starts detached, because product:create refuses to
+        run with a product selected. It passes the SPL's DOI when the index
+        has one, because an empty workspace has no other way to find the
+        model. Every feature:install says how to install, so none of them
+        asks: a feature with a released version is pinned to it, and one the
+        index knows no version of (a --local build) is cloned editable.
+        feature:install also asks before installing a required feature the
+        product lacks, so each feature is installed after every selected
+        feature it requires (see :meth:`install_order`).
+        ``versions`` maps ``(org, package)`` to the latest tag, as built by
+        :meth:`feature_versions`, and ``requires`` maps it to the short names
+        the feature's contract requires, as built by :meth:`feature_requires`.
+        """
         features = model.get("features") or {}
+        versions = versions or {}
         name = self.normalize_product_name(product_name)
+        create = f"splent product:create {name} --spl {spl_name}"
+        doi = str(spl_doi or "").strip()
+        if _DOI_RE.fullmatch(doi):
+            create += f" --spl-doi {doi}"
         commands = [
-            f"splent product:create {name} --spl {spl_name}",
+            "splent product:deselect",
+            create,
             f"splent product:select {name}",
         ]
-        for short in selection:
+        for short in self.install_order(model, selection, requires):
             info = features.get(short) or {}
             package = info.get("package")
             if not package:
@@ -306,10 +340,90 @@ class ConfiguratorService:
             # feature:install clones the repo when it is not in the workspace
             # yet (feature:add only registers already-cloned editable repos),
             # so the recipe works for marketplace users starting from scratch.
-            commands.append(f"splent feature:install {org}/{package}")
+            version = str(versions.get(self._feature_key(org, package)) or "")
+            if _VERSION_RE.fullmatch(version):
+                mode = f"--pinned --version {version}"
+            else:
+                mode = "--editable"
+            commands.append(f"splent feature:install {org}/{package} {mode}")
         commands.append("splent product:resolve")
         commands.append("splent product:derive --dev")
         return commands
+
+    def install_order(
+        self, model: dict, selection: list[str], requires: dict | None = None
+    ) -> list[str]:
+        """``selection`` with every feature after the selected ones it requires.
+
+        A feature requires the targets of its ``a => b`` model constraints and
+        the features its contract lists in the index (``requires``). Each
+        feature is preceded by its missing requirements, in declaration
+        order, so the order changes only where a requirement forces it. A
+        requirement cycle is broken at the feature already being placed.
+        """
+        features = model.get("features") or {}
+        chosen = set(selection)
+        deps: dict[str, list[str]] = {short: [] for short in selection}
+        for pair in model.get("constraints") or []:
+            if len(pair) == 2 and pair[0] in chosen and pair[1] in chosen:
+                deps[pair[0]].append(pair[1])
+        for short in selection:
+            info = features.get(short) or {}
+            if not info.get("package"):
+                continue
+            key = self._feature_key(info.get("org") or DEFAULT_ORG, info["package"])
+            for dep in (requires or {}).get(key) or []:
+                if dep in chosen and dep != short:
+                    deps[short].append(dep)
+        position = {short: i for i, short in enumerate(selection)}
+
+        ordered: list[str] = []
+        placed: set[str] = set()
+        visiting: set[str] = set()
+
+        def place(short: str) -> None:
+            if short in placed or short in visiting:
+                return
+            visiting.add(short)
+            for dep in sorted(set(deps[short]), key=position.__getitem__):
+                place(dep)
+            visiting.discard(short)
+            placed.add(short)
+            ordered.append(short)
+
+        for short in selection:
+            place(short)
+        return ordered
+
+    @staticmethod
+    def _feature_key(org: str, package: str) -> tuple[str, str]:
+        """Index key for a feature: the org matches in either spelling."""
+        return ((org or "").strip().lower().replace("_", "-"), package)
+
+    def feature_versions(self, index: dict | None = None) -> dict:
+        """Latest released tag of every feature in the index, by (org, package)."""
+        index = (index if index is not None else self.get_index()) or {}
+        versions = {}
+        for feature in index.get("features") or []:
+            if not isinstance(feature, dict) or not feature.get("repo"):
+                continue
+            if feature.get("version"):
+                key = self._feature_key(feature.get("org"), feature["repo"])
+                versions[key] = feature["version"]
+        return versions
+
+    def feature_requires(self, index: dict | None = None) -> dict:
+        """Features each index entry's contract requires, by (org, package)."""
+        index = (index if index is not None else self.get_index()) or {}
+        requires = {}
+        for feature in index.get("features") or []:
+            if not isinstance(feature, dict) or not feature.get("repo"):
+                continue
+            needed = (feature.get("requires") or {}).get("features") or []
+            if isinstance(needed, list) and needed:
+                key = self._feature_key(feature.get("org"), feature["repo"])
+                requires[key] = [str(dep) for dep in needed]
+        return requires
 
     @staticmethod
     def normalize_product_name(name: str) -> str:
@@ -327,8 +441,18 @@ class ConfiguratorService:
         if not model.get("features"):
             return None
         result = self.validate_selection(model, selected)
+        uvl = (spl or {}).get("uvl")
+        index = self.get_index() if result["selection_valid"] else None
         result["commands"] = (
-            self.commands_for(spl_name, model, result["selection"], product_name)
+            self.commands_for(
+                spl_name,
+                model,
+                result["selection"],
+                product_name,
+                spl_doi=uvl.get("doi") if isinstance(uvl, dict) else None,
+                versions=self.feature_versions(index),
+                requires=self.feature_requires(index),
+            )
             if result["selection_valid"]
             else []
         )
