@@ -13,6 +13,7 @@ itself: local cache first, then ``SPLENT_INDEX_URL``.
 """
 
 import json
+import keyword
 import os
 import re
 from pathlib import Path
@@ -29,6 +30,12 @@ DEFAULT_PRODUCT_NAME = "my_app"
 # read as more than one word.
 _DOI_RE = re.compile(r"10\.\d{4,9}/[A-Za-z0-9._/:-]+")
 _VERSION_RE = re.compile(r"v?\d+(\.\d+)*([.+-][A-Za-z0-9.]+)*")
+
+# Names splent product:create refuses besides a non-identifier: those of the
+# SPLENT repositories themselves (splent_cli utils/template_drift.py). The
+# configurator cannot import the CLI, so it keeps the same list.
+_RESERVED_NAMES = frozenset({"splent_framework", "splent_cli", "splent_docs"})
+_RESERVED_PREFIXES = ("splent_feature_", "splent_spl_")
 
 
 class ConfiguratorService:
@@ -432,8 +439,22 @@ class ConfiguratorService:
 
     @staticmethod
     def normalize_product_name(name: str) -> str:
+        """The nearest name splent product:create accepts.
+
+        The CLI takes a lowercase Python identifier that is not a keyword and
+        not the name of a SPLENT repository. Anything else is rewritten into
+        one, and :meth:`validate` reports the rewrite so the page can say so.
+        """
         slug = re.sub(r"[^a-z0-9_]+", "_", (name or "").strip().lower()).strip("_")
-        return slug or DEFAULT_PRODUCT_NAME
+        if not slug:
+            return DEFAULT_PRODUCT_NAME
+        if slug[0].isdigit():
+            slug = f"app_{slug}"
+        if keyword.iskeyword(slug):
+            slug = f"{slug}_app"
+        if slug in _RESERVED_NAMES or slug.startswith(_RESERVED_PREFIXES):
+            slug = f"my_{slug}"
+        return slug
 
     # ── Entry point used by the routes ────────────────────────────────
 
@@ -446,6 +467,12 @@ class ConfiguratorService:
         if not model.get("features"):
             return None
         result = self.validate_selection(model, selected)
+        # The name the commands use, and whether it differs from what was
+        # typed, so the page can tell the user instead of rewriting silently.
+        result["product_name"] = self.normalize_product_name(product_name)
+        result["product_name_changed"] = result["product_name"] != (
+            (product_name or "").strip()
+        )
         uvl = (spl or {}).get("uvl")
         index = self.get_index() if result["selection_valid"] else None
         result["commands"] = (

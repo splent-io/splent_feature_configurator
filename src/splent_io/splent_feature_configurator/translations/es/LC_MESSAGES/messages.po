@@ -57,6 +57,11 @@ msgstr "'product_name' tiene que ser una cadena de texto"
 msgid "Configurator"
 msgstr "Configurador"
 
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:4
+#, python-format
+msgid "Configure %(name)s"
+msgstr "Configurar %(name)s"
+
 #: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:22
 msgid "All product lines"
 msgstr "Todas las líneas de producto"
@@ -188,3 +193,17 @@ msgstr ""
 "intentarlo cuando se haya construido el índice o cuando esté configurada "
 "SPLENT_INDEX_URL."
 
+
+#: src/splent_io/splent_feature_configurator/routes.py
+#, python-format
+msgid "Without a product name, the commands use %(name)s."
+msgstr "Sin nombre de producto, los comandos usan %(name)s."
+
+#: src/splent_io/splent_feature_configurator/routes.py
+#, python-format
+msgid ""
+"Product names take lowercase letters, digits and underscores, so the "
+"commands use %(name)s."
+msgstr ""
+"Los nombres de producto admiten minúsculas, dígitos y guiones bajos, así "
+"que los comandos usan %(name)s."

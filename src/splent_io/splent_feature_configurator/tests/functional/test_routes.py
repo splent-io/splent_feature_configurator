@@ -120,6 +120,24 @@ def test_configure_marks_unpublished_features_as_external(configurator_client):
     assert "cfg-option__ext" not in base_card
 
 
+def test_the_required_by_note_sits_inside_its_card(configurator_client):
+    html = configurator_client.get("/configurator/demo_spl").data.decode("utf-8")
+    blog_card = html.split('id="cfg-f-blog"')[1].split("</label>")[0]
+    box = blog_card.split('class="cfg-option__box"')[1]
+
+    assert "required by your selection" in box
+    # The label itself no longer carries the note, which the skin drew as a
+    # strip outside the card.
+    assert "data-auto-label" not in html
+
+
+def test_the_product_name_field_has_a_place_for_its_notice(configurator_client):
+    html = configurator_client.get("/configurator/demo_spl").data.decode("utf-8")
+
+    assert 'id="cfg-product-name-notice"' in html
+    assert "cfg-product-name-help cfg-product-name-notice" in html
+
+
 def test_configure_unknown_spl_is_404(configurator_client):
     assert configurator_client.get("/configurator/ghost_spl").status_code == 404
 
@@ -150,6 +168,33 @@ def test_validate_valid_selection_returns_commands(configurator_client):
         "splent feature:install splent-io/splent_feature_blog --editable"
         in data["commands"]
     )
+
+
+def test_validate_says_which_name_the_commands_use(configurator_client):
+    response = configurator_client.post(
+        "/configurator/demo_spl/validate",
+        json={"selected": ["skin_a"], "product_name": "Bad Name!"},
+    )
+    data = response.get_json()
+
+    assert data["product_name"] == "bad_name"
+    assert data["product_name_changed"] is True
+    assert data["product_name_message"] == (
+        "Product names take lowercase letters, digits and underscores, "
+        "so the commands use bad_name."
+    )
+    assert "splent product:create bad_name --spl demo_spl" in data["commands"]
+
+
+def test_validate_says_nothing_for_a_valid_name(configurator_client):
+    response = configurator_client.post(
+        "/configurator/demo_spl/validate",
+        json={"selected": ["skin_a"], "product_name": "my_shop"},
+    )
+    data = response.get_json()
+
+    assert data["product_name_changed"] is False
+    assert data["product_name_message"] is None
 
 
 def test_validate_group_conflict_reports_violation(configurator_client):
@@ -232,3 +277,35 @@ def test_validate_works_with_csrf_protection_on(configurator_client):
         app.config["WTF_CSRF_ENABLED"] = previous
     assert response.status_code == 200
     assert response.get_json()["selection_valid"] is True
+
+
+# ── Titles and the breadcrumb ─────────────────────────────────────────
+
+
+def _title_and_trail(page):
+    import re
+
+    title = re.search(r"<title>(.*?)</title>", page, re.S).group(1).strip()
+    site = re.search(r'<meta property="og:site_name" content="([^"]*)"', page).group(1)
+    match = re.search(r'<ol class="breadcrumb-trail">(.*?)</ol>', page, re.S)
+    items = re.findall(r"<li[^>]*>(.*?)</li>", match.group(1), re.S) if match else []
+    trail = [" ".join(re.sub(r"<[^>]+>", " ", i).split()) for i in items]
+    return title, site, trail
+
+
+def test_the_index_is_titled_page_then_site(configurator_client):
+    page = configurator_client.get("/configurator").get_data(as_text=True)
+    title, site, _ = _title_and_trail(page)
+
+    assert title == f"Configurator · {site}"
+
+
+def test_a_line_page_is_titled_once_and_its_trail_says_configurator_once(
+    configurator_client,
+):
+    page = configurator_client.get("/configurator/demo_spl").get_data(as_text=True)
+    title, site, trail = _title_and_trail(page)
+
+    assert title == f"Configure demo_spl · {site}"
+    if trail:  # the admin may have turned the trail off
+        assert trail[1:] == ["Configurator", "Configure demo_spl"]

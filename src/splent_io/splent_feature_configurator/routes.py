@@ -37,6 +37,22 @@ def _violation_message(violation: dict) -> str:
     return str(code)
 
 
+def _product_name_message(result: dict, typed: str = "") -> str | None:
+    """What to tell the user when the commands use another name than typed."""
+    if not result.get("product_name_changed"):
+        return None
+    if not typed.strip():
+        return _(
+            "Without a product name, the commands use %(name)s.",
+            name=result.get("product_name"),
+        )
+    return _(
+        "Product names take lowercase letters, digits and underscores, "
+        "so the commands use %(name)s.",
+        name=result.get("product_name"),
+    )
+
+
 @configurator_bp.route("/configurator", methods=["GET"])
 def index():
     spls = configurator_service.list_spls()
@@ -80,4 +96,5 @@ def validate_selection(spl_name):
         abort(404)
     for violation in result["violations"]:
         violation["message"] = _violation_message(violation)
+    result["product_name_message"] = _product_name_message(result, product_name)
     return jsonify(result)
