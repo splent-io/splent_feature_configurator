@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "splent_feature_configurator"
-version = "0.1.1"
+version = "0.1.2"
 readme = "README.md"
 requires-python = ">=3.13"
 
@@ -35,7 +35,7 @@ archetype = "light"
 
 [tool.splent.contract.provides]
 routes     = ["/configurator", "/configurator/<spl_name>", "/configurator/<spl_name>/validate"]
-blueprints = []
+blueprints = ["configurator_bp"]
 models     = []
 commands   = []
 hooks      = []
@@ -55,7 +55,7 @@ services  = ["ConfiguratorService"]
 templates = ["configurator/configure.html", "configurator/index.html"]
 models    = []
 hooks     = []
-routes    = false
+routes    = true
 
 # ── Configuration ─────────────────────────────────────────────────────────
 [tool.splent.config]
