@@ -39,17 +39,25 @@ FAKE_INDEX = {
                 "features": {
                     "base": _feature("splent_feature_base", presence="mandatory"),
                     "skin_a": _feature(
-                        "splent_feature_skin_a", presence="mandatory",
-                        group="skin", group_kind="alternative",
+                        "splent_feature_skin_a",
+                        presence="mandatory",
+                        group="skin",
+                        group_kind="alternative",
                     ),
                     "skin_b": _feature(
-                        "splent_feature_skin_b", presence="mandatory",
-                        group="skin", group_kind="alternative",
+                        "splent_feature_skin_b",
+                        presence="mandatory",
+                        group="skin",
+                        group_kind="alternative",
                     ),
                     "blog": _feature("splent_feature_blog"),
                 },
                 "alternative_groups": [
-                    {"owner": "skin", "kind": "alternative", "members": ["skin_a", "skin_b"]},
+                    {
+                        "owner": "skin",
+                        "kind": "alternative",
+                        "members": ["skin_a", "skin_b"],
+                    },
                 ],
                 "constraints": [["blog", "base"]],
             },
@@ -105,7 +113,7 @@ def test_configure_marks_unpublished_features_as_external(configurator_client):
     assert response.status_code == 200
     html = response.data.decode("utf-8")
     # blog is in the SPL model but not in the index features: tagged external.
-    assert 'cfg-option__ext' in html
+    assert "cfg-option__ext" in html
     blog_card = html.split('id="cfg-f-blog"')[1].split("</label>")[0]
     assert "external" in blog_card
     base_card = html.split('id="cfg-f-base"')[1].split("</label>")[0]
@@ -180,9 +188,7 @@ def test_validate_non_string_selected_items_is_400(configurator_client):
 
 
 def test_validate_non_dict_body_is_400(configurator_client):
-    response = configurator_client.post(
-        "/configurator/demo_spl/validate", json=[1, 2]
-    )
+    response = configurator_client.post("/configurator/demo_spl/validate", json=[1, 2])
     assert response.status_code == 400
     assert response.get_json()["error"]
 

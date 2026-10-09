@@ -247,7 +247,11 @@ class ConfiguratorService:
         for a, b in constraints:
             if b not in features:
                 violations.append(
-                    {"code": "unknown_constraint_target", "feature": b, "required_by": a}
+                    {
+                        "code": "unknown_constraint_target",
+                        "feature": b,
+                        "required_by": a,
+                    }
                 )
         applicable = [(a, b) for a, b in constraints if b in features]
         changed = True
@@ -263,10 +267,11 @@ class ConfiguratorService:
         for group in model.get("alternative_groups") or []:
             members = [m for m in group.get("members", []) if m in features]
             chosen_members = [m for m in members if m in chosen]
-            required = any(
-                features[m].get("presence") == "mandatory" for m in members
-            )
-            if group.get("kind", "alternative") == "alternative" and len(chosen_members) > 1:
+            required = any(features[m].get("presence") == "mandatory" for m in members)
+            if (
+                group.get("kind", "alternative") == "alternative"
+                and len(chosen_members) > 1
+            ):
                 violations.append(
                     {
                         "code": "group_conflict",

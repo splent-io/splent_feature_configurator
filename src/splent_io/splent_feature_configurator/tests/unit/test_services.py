@@ -29,12 +29,16 @@ MODEL = {
     "features": {
         "base": _feature("splent_feature_base", presence="mandatory"),
         "skin_a": _feature(
-            "splent_feature_skin_a", presence="mandatory",
-            group="skin", group_kind="alternative",
+            "splent_feature_skin_a",
+            presence="mandatory",
+            group="skin",
+            group_kind="alternative",
         ),
         "skin_b": _feature(
-            "splent_feature_skin_b", presence="mandatory",
-            group="skin", group_kind="alternative",
+            "splent_feature_skin_b",
+            presence="mandatory",
+            group="skin",
+            group_kind="alternative",
         ),
         "blog": _feature("splent_feature_blog"),
         "comments": _feature("splent_feature_comments"),
@@ -165,9 +169,7 @@ def test_feature_tree_marks_features_absent_from_index_as_external():
         for f in tree["mandatory"] + tree["optional"] + tree["groups"][0]["members"]
     }
     assert by_short["media"]["external"] is True
-    assert all(
-        by_short[short]["external"] is False for short in known
-    )
+    assert all(by_short[short]["external"] is False for short in known)
 
 
 def test_index_feature_shorts_reads_index_features(monkeypatch):
