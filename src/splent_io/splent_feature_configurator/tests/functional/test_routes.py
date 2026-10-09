@@ -216,3 +216,19 @@ def test_validate_non_string_product_name_is_400(configurator_client):
     )
     assert response.status_code == 400
     assert response.get_json()["error"]
+
+
+def test_validate_works_with_csrf_protection_on(configurator_client):
+    """The page posts JSON without a CSRF token, as the browser does."""
+    app = configurator_client.application
+    previous = app.config.get("WTF_CSRF_ENABLED")
+    app.config["WTF_CSRF_ENABLED"] = True
+    try:
+        response = configurator_client.post(
+            "/configurator/demo_spl/validate",
+            json={"selected": ["skin_a", "blog"], "product_name": "My Demo"},
+        )
+    finally:
+        app.config["WTF_CSRF_ENABLED"] = previous
+    assert response.status_code == 200
+    assert response.get_json()["selection_valid"] is True
