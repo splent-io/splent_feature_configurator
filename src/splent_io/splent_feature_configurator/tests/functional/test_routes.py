@@ -141,9 +141,15 @@ def test_validate_valid_selection_returns_commands(configurator_client):
     assert data["selection_valid"] is True
     assert data["violations"] == []
     assert "base" in data["auto_added"]
-    assert data["commands"][0] == "splent product:create my_demo --spl demo_spl"
+    # The recipe starts detached, since product:create refuses to run with a
+    # product selected, and every install says how (no version known: editable).
+    assert data["commands"][0] == "splent product:deselect"
+    assert data["commands"][1] == "splent product:create my_demo --spl demo_spl"
     assert data["commands"][-1] == "splent product:derive --dev"
-    assert "splent feature:install splent-io/splent_feature_blog" in data["commands"]
+    assert (
+        "splent feature:install splent-io/splent_feature_blog --editable"
+        in data["commands"]
+    )
 
 
 def test_validate_group_conflict_reports_violation(configurator_client):

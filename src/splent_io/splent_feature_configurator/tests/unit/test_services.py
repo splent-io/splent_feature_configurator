@@ -113,16 +113,21 @@ def test_commands_are_correct_and_ordered(service):
     result = service.validate("demo_spl", ["skin_a", "comments"], "My Shop")
     assert result["selection_valid"] is True
     assert result["commands"] == [
+        # The block is pasted as one piece, so it starts detached:
+        # product:create refuses to run with a product selected.
+        "splent product:deselect",
+        # INDEX knows no DOI for demo_spl, so there is no --spl-doi.
         "splent product:create my_shop --spl demo_spl",
         "splent product:select my_shop",
-        # feature:install (clone + register + env) follows the model
-        # declaration order; feature:add would abort for repos that are not
-        # cloned in the workspace yet.
-        "splent feature:install splent-io/splent_feature_base",
-        "splent feature:install splent-io/splent_feature_skin_a",
-        "splent feature:install splent-io/splent_feature_blog",
-        "splent feature:install splent-io/splent_feature_comments",
-        "splent feature:install splent-io/splent_feature_media",
+        # feature:install (clone + register + env) never asks: INDEX knows no
+        # released version, so every feature is cloned editable. Each one comes
+        # after the selected features it requires (comments => blog => media),
+        # otherwise feature:install would stop to ask for the missing one.
+        "splent feature:install splent-io/splent_feature_base --editable",
+        "splent feature:install splent-io/splent_feature_skin_a --editable",
+        "splent feature:install splent-io/splent_feature_media --editable",
+        "splent feature:install splent-io/splent_feature_blog --editable",
+        "splent feature:install splent-io/splent_feature_comments --editable",
         "splent product:resolve",
         "splent product:derive --dev",
     ]

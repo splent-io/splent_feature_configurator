@@ -108,8 +108,15 @@ def test_validate_through_real_marketplace_service(test_client, marketplace_inde
     # base is mandatory and cache is pulled in by session_b => cache.
     assert "base" in data["auto_added"]
     assert "cache" in data["auto_added"]
-    assert "splent feature:install splent-io/splent_feature_cache" in data["commands"]
-    assert data["commands"][0] == "splent product:create chain_app --spl chain_spl"
+    commands = data["commands"]
+    cache = "splent feature:install splent-io/splent_feature_cache --editable"
+    session_b = "splent feature:install splent-io/splent_feature_session_b --editable"
+    assert cache in commands
+    # cache is installed before session_b, which requires it, so
+    # feature:install never stops to ask for a missing requirement.
+    assert commands.index(cache) < commands.index(session_b)
+    assert commands[0] == "splent product:deselect"
+    assert commands[1] == "splent product:create chain_app --spl chain_spl"
 
 
 def test_empty_marketplace_index_falls_back_to_local_cache(
