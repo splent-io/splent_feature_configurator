@@ -159,7 +159,36 @@ class ConfiguratorService:
             if isinstance(feature, dict) and feature.get("short")
         }
 
-    def feature_tree(self, model: dict, known_shorts: set[str] | None = None) -> dict:
+    def feature_catalog(self, index: dict | None = None) -> dict:
+        """What the index says about each published feature, by short name.
+
+        ``{short: {"description": str, "version": str | None}}``, the version
+        without its leading ``v``. The page shows both beside each option, so
+        a developer sees what a feature does and which release they would get
+        without leaving the configurator. Entries that are not dictionaries,
+        or carry no short name, are skipped.
+        """
+        index = (index if index is not None else self.get_index()) or {}
+        catalog = {}
+        for feature in index.get("features") or []:
+            if not isinstance(feature, dict) or not feature.get("short"):
+                continue
+            version = str(
+                feature.get("project_version") or feature.get("version") or ""
+            ).strip()
+            description = feature.get("description")
+            catalog[str(feature["short"])] = {
+                "description": description if isinstance(description, str) else "",
+                "version": version.lstrip("vV") or None,
+            }
+        return catalog
+
+    def feature_tree(
+        self,
+        model: dict,
+        known_shorts: set[str] | None = None,
+        catalog: dict | None = None,
+    ) -> dict:
         """Shape the flat model into what the configurator page renders.
 
         Returns ``{"mandatory": [...], "optional": [...], "groups": [...]}``
@@ -168,7 +197,10 @@ class ConfiguratorService:
         ``required`` (True when its members sit under ``mandatory``).
 
         When ``known_shorts`` is given, every feature also carries
-        ``external``: True for model features absent from the index.
+        ``external``: True for model features absent from the index. When
+        ``catalog`` is given (see :meth:`feature_catalog`), every feature
+        carries the ``description`` and ``version`` the index publishes for
+        it, empty for one the index does not have.
         """
         features = model.get("features") or {}
 
@@ -176,6 +208,10 @@ class ConfiguratorService:
             info = {"short": short, **features[short]}
             if known_shorts is not None:
                 info["external"] = short not in known_shorts
+            if catalog is not None:
+                published = catalog.get(short) or {}
+                info["description"] = published.get("description") or ""
+                info["version"] = published.get("version")
             return info
 
         groups = []

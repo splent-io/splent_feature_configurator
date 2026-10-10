@@ -1,4 +1,4 @@
-from flask import abort, jsonify, render_template, request
+from flask import abort, current_app, jsonify, render_template, request, url_for
 from flask_babel import gettext as _
 
 from splent_io.splent_feature_configurator import configurator_bp
@@ -65,11 +65,34 @@ def configure(spl_name):
     model = (spl or {}).get("model") or {}
     if not model.get("features"):
         abort(404)
-    # Model features absent from the index render marked as "external".
+    # Model features absent from the index render marked as "external";
+    # the others carry their description, released version and, when the
+    # product installs the marketplace, a link to their page there.
+    index = configurator_service.get_index()
+    known = configurator_service.index_feature_shorts()
     tree = configurator_service.feature_tree(
-        model, known_shorts=configurator_service.index_feature_shorts()
+        model,
+        known_shorts=known,
+        catalog=configurator_service.feature_catalog(index),
     )
+    _link_features(tree, known)
     return render_template("configurator/configure.html", spl=spl, tree=tree)
+
+
+def _link_features(tree: dict, known: set[str]) -> None:
+    """Point each published feature at its marketplace page.
+
+    SOFT dependency on the marketplace feature: the endpoint is looked up at
+    runtime, never imported, and a product without it simply has no links.
+    """
+    has_page = "marketplace.detail" in current_app.view_functions
+    members = [m for group in tree["groups"] for m in group["members"]]
+    for feature in tree["mandatory"] + tree["optional"] + members:
+        feature["url"] = (
+            url_for("marketplace.detail", short=feature["short"])
+            if has_page and feature["short"] in known
+            else None
+        )
 
 
 def _bad_request(message):

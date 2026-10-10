@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-07-30 12:00+0000\n"
+"POT-Creation-Date: 2026-10-10 17:59+0000\n"
 "PO-Revision-Date: 2026-07-30 12:00+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -40,120 +40,175 @@ msgstr "El grupo '%(group)s' es exclusivo, elige solo una de %(features)s"
 msgid "Group '%(group)s' needs a choice: select one of %(features)s"
 msgstr "El grupo '%(group)s' necesita una elección, selecciona una de %(features)s"
 
-#: src/splent_io/splent_feature_configurator/routes.py:69
+#: src/splent_io/splent_feature_configurator/routes.py:46
+#, python-format
+msgid "Without a product name, the commands use %(name)s."
+msgstr "Sin nombre de producto, los comandos usan %(name)s."
+
+#: src/splent_io/splent_feature_configurator/routes.py:50
+#, python-format
+msgid ""
+"Product names take lowercase letters, digits and underscores, so the "
+"commands use %(name)s."
+msgstr ""
+"Los nombres de producto admiten minúsculas, dígitos y guiones bajos, así "
+"que los comandos usan %(name)s."
+
+#: src/splent_io/splent_feature_configurator/routes.py:108
 msgid "Request body must be a JSON object"
 msgstr "El cuerpo de la petición tiene que ser un objeto JSON"
 
-#: src/splent_io/splent_feature_configurator/routes.py:74
+#: src/splent_io/splent_feature_configurator/routes.py:113
 msgid "'selected' must be a list of feature names"
 msgstr "'selected' tiene que ser una lista de nombres de features"
 
-#: src/splent_io/splent_feature_configurator/routes.py:77
+#: src/splent_io/splent_feature_configurator/routes.py:116
 msgid "'product_name' must be a string"
 msgstr "'product_name' tiene que ser una cadena de texto"
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:4
-#: src/splent_io/splent_feature_configurator/templates/configurator/index.html:4
-msgid "Configurator"
-msgstr "Configurador"
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:12
+msgid "external"
+msgstr "externa"
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:4
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:15
+msgid "required by your selection"
+msgstr "necesaria para tu selección"
+
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:23
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:24
+#, python-format
+msgid "%(name)s in the marketplace, in a new tab"
+msgstr "%(name)s en el marketplace, en una pestaña nueva"
+
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:27
 #, python-format
 msgid "Configure %(name)s"
 msgstr "Configurar %(name)s"
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:22
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:63
 msgid "All product lines"
 msgstr "Todas las líneas de producto"
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:31
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:72
 msgid "Product name"
 msgstr "Nombre del producto"
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:36
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:77
 msgid "Lowercase letters, digits and underscores."
 msgstr "Letras minúsculas, dígitos y guiones bajos."
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:42
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:84
 msgid "Core features"
 msgstr "Features del núcleo"
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:43
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:85
 msgid "Always included in every product of this line."
 msgstr "Se incluyen siempre en todos los productos de esta línea."
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:52
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:82
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:118
-msgid "external"
-msgstr "externa"
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:110
+msgid "Pick at least one."
+msgstr "Elige al menos una."
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:67
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:112
+msgid "Pick any number, or none."
+msgstr "Elige las que quieras, o ninguna."
+
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:114
 msgid "Exclusive group. Pick exactly one."
 msgstr "Grupo exclusivo. Elige una y solo una."
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:69
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:116
 msgid "Exclusive group. Pick one at most."
 msgstr "Grupo exclusivo. Elige una como mucho."
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:96
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:141
 msgid "None"
 msgstr "Ninguna"
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:97
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:142
 msgid "skip this group"
 msgstr "saltar este grupo"
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:108
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:153
 msgid "Optional features"
 msgstr "Features opcionales"
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:109
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:154
 msgid "Dependencies are added automatically as you select."
 msgstr "Las dependencias se añaden solas según vas seleccionando."
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:112
-msgid "required by your selection"
-msgstr "necesaria para tu selección"
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:179
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:193
+msgid "Checking the selection"
+msgstr "Comprobando la selección"
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:133
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:180
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:207
 msgid "Valid selection"
 msgstr "Selección válida"
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:137
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:181
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:211
 msgid "Invalid selection"
 msgstr "Selección no válida"
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:142
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:182
+msgid "Could not validate"
+msgstr "No se pudo validar"
+
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:183
+msgid "1 feature"
+msgstr "1 feature"
+
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:184
+#: src/splent_io/splent_feature_configurator/templates/configurator/index.html:28
+#, python-format
+msgid "%(count)s features"
+msgstr "%(count)s features"
+
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:185
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:198
+msgid "See commands"
+msgstr "Ver comandos"
+
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:186
+msgid "See why"
+msgstr "Ver por qué"
+
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:216
 msgid "Could not validate the selection. Check your connection and try again."
 msgstr ""
 "No se ha podido validar la selección. Comprueba tu conexión y vuelve a "
 "intentarlo."
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:146
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:220
 msgid "Added automatically"
 msgstr "Añadidas automáticamente"
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:147
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:221
 msgid "Required by your selection or by the product line."
 msgstr "Necesarias para tu selección o para la línea de producto."
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:152
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:226
 msgid "Build commands"
 msgstr "Comandos de construcción"
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:153
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:227
 msgid "Run these in your SPLENT workspace."
 msgstr "Ejecútalos en tu workspace de SPLENT."
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:159
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:160
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:233
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:234
 msgid "Copy commands"
 msgstr "Copiar comandos"
 
-#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:159
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html:233
 msgid "Copied"
 msgstr "Copiado"
+
+#: src/splent_io/splent_feature_configurator/templates/configurator/index.html:4
+msgid "Configurator"
+msgstr "Configurador"
 
 #: src/splent_io/splent_feature_configurator/templates/configurator/index.html:9
 msgid "Product configurator"
@@ -170,11 +225,6 @@ msgstr ""
 #: src/splent_io/splent_feature_configurator/templates/configurator/index.html:25
 msgid "No description available."
 msgstr "Sin descripción."
-
-#: src/splent_io/splent_feature_configurator/templates/configurator/index.html:28
-#, python-format
-msgid "%(count)s features"
-msgstr "%(count)s features"
 
 #: src/splent_io/splent_feature_configurator/templates/configurator/index.html:30
 msgid "Configure"
@@ -193,17 +243,3 @@ msgstr ""
 "intentarlo cuando se haya construido el índice o cuando esté configurada "
 "SPLENT_INDEX_URL."
 
-
-#: src/splent_io/splent_feature_configurator/routes.py
-#, python-format
-msgid "Without a product name, the commands use %(name)s."
-msgstr "Sin nombre de producto, los comandos usan %(name)s."
-
-#: src/splent_io/splent_feature_configurator/routes.py
-#, python-format
-msgid ""
-"Product names take lowercase letters, digits and underscores, so the "
-"commands use %(name)s."
-msgstr ""
-"Los nombres de producto admiten minúsculas, dígitos y guiones bajos, así "
-"que los comandos usan %(name)s."

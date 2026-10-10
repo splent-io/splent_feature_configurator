@@ -1,6 +1,29 @@
 {% extends "public_base.html" %}
 {% import "configurator/_macros.html" as ck %}
 
+{# What an option card says about its feature: the name with its released
+   version, what it does, and its package. The package is two boxes, the org
+   and the name, so a narrow card wraps after the slash rather than at the
+   hyphen in "splent-io"; the org is the same everywhere, so a phone hides it
+   (skin_store). The description and version come from the marketplace index
+   and are simply left out for a feature it does not publish. #}
+{% macro option_body(feature, auto=true) -%}
+<span class="cfg-option__body">
+    <span class="cfg-option__name">{{ feature.short }}{% if feature.version %} <span class="store-pill cfg-option__version">v{{ feature.version }}</span>{% endif %}{% if feature.external %} <span class="cfg-option__ext">{{ _("external") }}</span>{% endif %}</span>
+    {% if feature.description %}<span class="cfg-option__desc">{{ feature.description }}</span>{% endif %}
+    <span class="cfg-option__pkg">{% if feature.org %}<span class="cfg-option__org">{{ feature.org }}/</span>{% endif %}<span class="cfg-option__package">{{ feature.package }}</span></span>
+    {% if auto %}<span class="cfg-option__auto">{{ _("required by your selection") }}</span>{% endif %}
+</span>
+{%- endmacro %}
+
+{# The feature's marketplace page, in a new tab so the selection stays put.
+   A link inside a label follows the link and leaves the checkbox alone. #}
+{% macro option_link(feature) -%}
+{% if feature.url %}<a class="cfg-option__link" href="{{ feature.url }}" target="_blank" rel="noopener"
+   aria-label="{{ _('%(name)s in the marketplace, in a new tab', name=feature.short) }}"
+   title="{{ _('%(name)s in the marketplace, in a new tab', name=feature.short) }}">{{ ck.icon("external-link", 15) }}</a>{% endif %}
+{%- endmacro %}
+
 {% block title %}{{ _("Configure %(name)s", name=spl.name) }}{% endblock %}
 
 {% block head %}
@@ -67,10 +90,8 @@
                                id="cfg-f-{{ feature.short }}" data-feature="{{ feature.short }}">
                         <span class="cfg-option__box">
                             <span class="cfg-option__mark">{{ ck.icon("check", 12) }}</span>
-                            <span>
-                                <span class="cfg-option__name">{{ feature.short }}{% if feature.external %} <span class="cfg-option__ext">{{ _("external") }}</span>{% endif %}</span>
-                                <span class="cfg-option__pkg">{{ feature.org }}/{{ feature.package }}</span>
-                            </span>
+                            {{ option_body(feature, auto=false) }}
+                            {{ option_link(feature) }}
                         </span>
                     </label>
                     {% endfor %}
@@ -79,10 +100,17 @@
             {% endif %}
 
             {% for group in tree.groups %}
+            {# An "or" group takes any number of its members, so its options
+               are checkboxes; an alternative takes one, so they are radios. #}
+            {% set multiple = group.kind == "or" %}
             <section class="cfg-section">
                 <h2 class="cfg-section__title">{{ ck.icon("git-branch") }}{{ group.owner }}</h2>
                 <p class="cfg-section__hint">
-                    {% if group.required %}
+                    {% if multiple and group.required %}
+                    {{ _("Pick at least one.") }}
+                    {% elif multiple %}
+                    {{ _("Pick any number, or none.") }}
+                    {% elif group.required %}
                     {{ _("Exclusive group. Pick exactly one.") }}
                     {% else %}
                     {{ _("Exclusive group. Pick one at most.") }}
@@ -90,29 +118,26 @@
                 </p>
                 <div class="cfg-options">
                     {% for member in group.members %}
-                    <label class="cfg-option cfg-option--radio" for="cfg-f-{{ member.short }}">
-                        <input class="cfg-option__input" type="radio"
+                    <label class="cfg-option{% if not multiple %} cfg-option--radio{% endif %}" for="cfg-f-{{ member.short }}">
+                        <input class="cfg-option__input" type="{{ 'checkbox' if multiple else 'radio' }}"
                                name="cfg-group-{{ group.owner }}" value="{{ member.short }}"
                                id="cfg-f-{{ member.short }}" data-feature="{{ member.short }}"
                                {% if group.required and loop.first %}checked{% endif %}>
                         <span class="cfg-option__box">
                             <span class="cfg-option__mark">{{ ck.icon("check", 12) }}</span>
-                            <span>
-                                <span class="cfg-option__name">{{ member.short }}{% if member.external %} <span class="cfg-option__ext">{{ _("external") }}</span>{% endif %}</span>
-                                <span class="cfg-option__pkg">{{ member.org }}/{{ member.package }}</span>
-                                <span class="cfg-option__auto">{{ _("required by your selection") }}</span>
-                            </span>
+                            {{ option_body(member) }}
+                            {{ option_link(member) }}
                         </span>
                     </label>
                     {% endfor %}
-                    {% if not group.required %}
+                    {% if not group.required and not multiple %}
                     <label class="cfg-option cfg-option--radio" for="cfg-g-{{ group.owner }}-none">
                         <input class="cfg-option__input" type="radio"
                                name="cfg-group-{{ group.owner }}" value=""
                                id="cfg-g-{{ group.owner }}-none" checked>
                         <span class="cfg-option__box">
                             <span class="cfg-option__mark">{{ ck.icon("check", 12) }}</span>
-                            <span>
+                            <span class="cfg-option__body">
                                 <span class="cfg-option__name">{{ _("None") }}</span>
                                 <span class="cfg-option__pkg">{{ _("skip this group") }}</span>
                             </span>
@@ -134,21 +159,49 @@
                                id="cfg-f-{{ feature.short }}" data-feature="{{ feature.short }}">
                         <span class="cfg-option__box">
                             <span class="cfg-option__mark">{{ ck.icon("check", 12) }}</span>
-                            <span>
-                                <span class="cfg-option__name">{{ feature.short }}{% if feature.external %} <span class="cfg-option__ext">{{ _("external") }}</span>{% endif %}</span>
-                                <span class="cfg-option__pkg">{{ feature.org }}/{{ feature.package }}</span>
-                                <span class="cfg-option__auto">{{ _("required by your selection") }}</span>
-                            </span>
+                            {{ option_body(feature) }}
+                            {{ option_link(feature) }}
                         </span>
                     </label>
                     {% endfor %}
                 </div>
             </section>
             {% endif %}
+
+            {# A phone shows the panel below every option, so checking one
+               gave no feedback in sight. This bar keeps the verdict at the
+               bottom of the screen while the options scroll, and rests at
+               the end of them, right above the panel it points to, so it
+               never covers anything there. A wide screen has the panel
+               beside the options and never shows it (skin_store). Not a
+               live region: the panel already announces the verdict. #}
+            <div class="cfg-bar" id="cfg-bar" data-state="checking"
+                 data-label-checking="{{ _('Checking the selection') }}"
+                 data-label-valid="{{ _('Valid selection') }}"
+                 data-label-invalid="{{ _('Invalid selection') }}"
+                 data-label-error="{{ _('Could not validate') }}"
+                 data-count-one="{{ _('1 feature') }}"
+                 data-count-many="{{ _('%(count)s features', count='{n}') }}"
+                 data-link-valid="{{ _('See commands') }}"
+                 data-link-other="{{ _('See why') }}">
+                <span class="cfg-bar__state">
+                    <span class="cfg-bar__icon cfg-bar__icon--checking">{{ ck.icon("loader", 18) }}</span>
+                    <span class="cfg-bar__icon cfg-bar__icon--valid">{{ ck.icon("check-circle", 18) }}</span>
+                    <span class="cfg-bar__icon cfg-bar__icon--invalid">{{ ck.icon("x-circle", 18) }}</span>
+                    <span class="cfg-bar__icon cfg-bar__icon--error">{{ ck.icon("alert-triangle", 18) }}</span>
+                    <span class="cfg-bar__words">
+                        <span class="cfg-bar__text" id="cfg-bar-text">{{ _("Checking the selection") }}</span>
+                        <span class="cfg-bar__count" id="cfg-bar-count"></span>
+                    </span>
+                </span>
+                <a class="cfg-bar__link" id="cfg-bar-link" href="#cfg-panel">
+                    <span id="cfg-bar-link-label">{{ _("See commands") }}</span>{{ ck.icon("arrow-down", 14) }}
+                </a>
+            </div>
         </div>
 
         {# ── Step 3: live validation + commands (sticky) ────────────────── #}
-        <aside class="cfg-panel">
+        <aside class="cfg-panel" id="cfg-panel">
 
             <div id="cfg-status-valid" class="cfg-status cfg-status--valid is-hidden" role="status">
                 <span class="cfg-status__head">{{ ck.icon("check-circle", 18) }}{{ _("Valid selection") }}</span>
@@ -209,6 +262,28 @@
     var commandsPre = document.getElementById("cfg-commands");
     var copyButton = document.getElementById("cfg-copy");
     var copyLabel = document.getElementById("cfg-copy-label");
+    var bar = document.getElementById("cfg-bar");
+    var barText = document.getElementById("cfg-bar-text");
+    var barCount = document.getElementById("cfg-bar-count");
+    var barLink = document.getElementById("cfg-bar-link");
+    var barLinkLabel = document.getElementById("cfg-bar-link-label");
+
+    function setBar(state, count) {
+        // The compact verdict a phone keeps in sight (see the markup above).
+        if (!bar) { return; }
+        bar.dataset.state = state;
+        barText.textContent = bar.dataset["label" + state.charAt(0).toUpperCase() + state.slice(1)] || "";
+        if (typeof count === "number") {
+            barCount.textContent = count === 1
+                ? bar.dataset.countOne
+                : bar.dataset.countMany.replace("{n}", String(count));
+        } else {
+            barCount.textContent = "";
+        }
+        var valid = state === "valid";
+        barLinkLabel.textContent = valid ? bar.dataset.linkValid : bar.dataset.linkOther;
+        barLink.setAttribute("href", valid ? "#cfg-commands-section" : "#cfg-panel");
+    }
 
     function collectSelected() {
         var selected = [];
@@ -256,6 +331,16 @@
     // one per line, never the text of the markup drawn below.
     var commandsText = "";
 
+    function commandParts(word) {
+        // An argument with a slash is two boxes, up to and after the last
+        // slash, so "splent-io/splent_feature_session_filesystem" breaks after
+        // the slash on a phone instead of at its hyphen or mid word. The same
+        // split as the marketplace's command macro.
+        var cut = word.lastIndexOf("/");
+        if (cut === -1 || cut === word.length - 1) { return [word]; }
+        return [word.slice(0, cut + 1), word.slice(cut + 1)];
+    }
+
     function renderCommands(commands) {
         // One element per command and one per argument, so a narrow terminal
         // wraps between arguments and never inside one ("--pin" / "ned").
@@ -268,7 +353,17 @@
                 if (index) { line.appendChild(document.createTextNode(" ")); }
                 var arg = document.createElement("span");
                 arg.className = "store-cmd__arg";
-                arg.textContent = word;
+                var parts = commandParts(word);
+                if (parts.length === 1) {
+                    arg.textContent = word;
+                } else {
+                    parts.forEach(function (text) {
+                        var part = document.createElement("span");
+                        part.className = "store-cmd__part";
+                        part.textContent = text;
+                        arg.appendChild(part);
+                    });
+                }
                 line.appendChild(arg);
             });
             commandsPre.appendChild(line);
@@ -307,6 +402,7 @@
             show(statusInvalid);
             hide(commandsSection);
         }
+        setBar(data.selection_valid ? "valid" : "invalid", (data.selection || []).length);
     }
 
     var timer = null;
@@ -336,6 +432,7 @@
                     hide(commandsSection);
                     hide(autoSection);
                     show(statusError);
+                    setBar("error");
                 }
             });
     }
