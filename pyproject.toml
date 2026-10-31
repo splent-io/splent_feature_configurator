@@ -11,6 +11,7 @@ license = "LGPL-3.0-or-later"
 license-files = ["COPYING", "COPYING.LESSER"]
 
 dependencies = [
+    "splent_framework>=1.30.0",
 ]
 
 [tool.setuptools]
@@ -42,7 +43,7 @@ docker     = []
 [tool.splent.contract.requires]
 features = []
 features_optional = ["marketplace"]
-env_vars = []
+env_vars = ["SPLENT_INDEX_URL"]
 signals  = []
 
 [tool.splent.contract.extensible]
@@ -57,3 +58,6 @@ routes    = true
 # feature and the local cache. Mirrors splent_feature_marketplace's default
 # so the two agree when installed together; empty disables the URL fallback.
 SPLENT_INDEX_URL = "https://git.splent.io/splent-io/splent_index/raw/branch/main/index.json"
+
+[tool.splent.config_schema]
+SPLENT_INDEX_URL = { type = "url", pattern = "https?://.+", bind = "deploy", help = "The published index the configurator reads when neither the marketplace feature nor the local cache has one. Empty reads none." }

@@ -18,6 +18,8 @@ import os
 import re
 from pathlib import Path
 
+from flask import current_app, has_app_context
+
 INDEX_SCHEMA = 1
 INDEX_URL_ENV = "SPLENT_INDEX_URL"
 WORKSPACE_ENV = "WORKING_DIR"
@@ -92,7 +94,7 @@ class ConfiguratorService:
         return data if self._is_index(data) else None
 
     def _index_from_url(self) -> dict | None:
-        url = os.getenv(INDEX_URL_ENV)
+        url = current_app.config.get(INDEX_URL_ENV) if has_app_context() else None
         if not url:
             return None
         import urllib.error
