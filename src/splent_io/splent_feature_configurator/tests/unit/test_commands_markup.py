@@ -1,12 +1,18 @@
-"""The build commands are drawn one element per command and per argument.
+"""The build commands are drawn one line per command, in unbreakable pieces.
 
-Plain text in the terminal block broke arguments at their hyphens on a phone
-('--pin' / 'ned'). skin_store keeps a .store-cmd line and each .store-cmd__arg
-whole, so the page has to hand it that structure. Copying still gives the
-exact commands, one per line, whatever the markup.
+The aside is narrow, so a feature:install does not fit on one line. A command
+wraps only between its pieces (the subcommand, each argument, each option with
+its value) and its next lines share one indent, so every command lines up the
+same way. Copying still gives the exact commands, one per line.
 """
 
+import json
+import re
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 PAGE = (
     Path(__file__).resolve().parents[2]
@@ -14,35 +20,6 @@ PAGE = (
     / "configurator"
     / "configure.html"
 ).read_text()
-
-
-def test_each_command_and_argument_gets_its_own_element():
-    assert '"store-cmd"' in PAGE
-    assert '"store-cmd__arg"' in PAGE
-
-
-def test_a_command_is_a_line_of_its_own_without_the_skin():
-    assert "#cfg-commands .store-cmd { display: block; }" in PAGE
-
-
-def test_copy_takes_the_commands_not_the_markup():
-    assert "commandsPre.textContent;" not in PAGE
-    assert 'commandsText = commands.join("\\n")' in PAGE
-
-
-# ── Package arguments split at their slash ──────────────────────────────
-#
-# renderCommands() built one box per argument but kept
-# "splent-io/splent_feature_session_filesystem" whole, so on a 390px phone it
-# broke at the hyphen of the org and then in the middle of the name. Now an
-# argument with a slash is two .store-cmd__part boxes, the same markup as the
-# marketplace's command macro, and skin_store breaks after the slash.
-
-import json  # noqa: E402
-import shutil  # noqa: E402
-import subprocess  # noqa: E402
-
-import pytest  # noqa: E402
 
 # A document with just what renderCommands touches, and a serializer that
 # writes the tree back as markup.
@@ -72,7 +49,7 @@ process.stdout.write(JSON.stringify({ html: commandsPre.children.map(html), text
 
 
 def _functions():
-    start = PAGE.index("    function commandParts(word) {")
+    start = PAGE.index("    function commandChunks(command) {")
     end = PAGE.index("    function render(data) {")
     return PAGE[start:end]
 
@@ -88,55 +65,60 @@ def _render(commands):
     return json.loads(result.stdout)
 
 
-def test_the_page_splits_package_arguments():
-    assert 'part.className = "store-cmd__part"' in PAGE
-    assert 'word.lastIndexOf("/")' in PAGE
+def _chunks(line):
+    return re.findall(r'<span class="cfg-cmd__chunk">([^<]*)</span>', line)
 
 
-def test_a_package_argument_becomes_org_and_name():
+def test_copy_takes_the_commands_not_the_markup():
+    assert "commandsPre.textContent;" not in PAGE
+    assert 'commandsText = commands.join("\\n")' in PAGE
+
+
+def test_the_lines_wrap_with_one_hanging_indent():
+    assert "#cfg-commands .cfg-cmd { display: block; padding-left: 4ch; text-indent: -4ch; }" in PAGE
+    assert "#cfg-commands .cfg-cmd__chunk { display: inline-block; white-space: pre;" in PAGE
+
+
+def test_a_feature_install_is_subcommand_package_and_options():
     out = _render(
         [
             "splent feature:install splent-io/splent_feature_session_filesystem --pinned --version v1.2.0"
         ]
     )
 
-    assert out["html"][0] == (
-        '<span class="store-cmd">'
-        '<span class="store-cmd__arg">splent</span> '
-        '<span class="store-cmd__arg">feature:install</span> '
-        '<span class="store-cmd__arg">'
-        '<span class="store-cmd__part">splent-io/</span>'
-        '<span class="store-cmd__part">splent_feature_session_filesystem</span>'
-        "</span> "
-        '<span class="store-cmd__arg">--pinned</span> '
-        '<span class="store-cmd__arg">--version</span> '
-        '<span class="store-cmd__arg">v1.2.0</span>'
-        "</span>"
-    )
+    assert out["html"][0].startswith('<span class="cfg-cmd">')
+    assert _chunks(out["html"][0]) == [
+        "splent feature:install",
+        "splent-io/splent_feature_session_filesystem",
+        "--pinned --version v1.2.0",
+    ]
 
 
-def test_a_doi_splits_after_its_last_slash():
+def test_each_option_keeps_its_value():
     out = _render(
         ["splent product:create my_app --spl cms_spl --spl-doi 10.5281/zenodo.21954373"]
     )
 
-    assert (
-        '<span class="store-cmd__part">10.5281/</span>'
-        '<span class="store-cmd__part">zenodo.21954373</span>'
-    ) in out["html"][0]
+    assert _chunks(out["html"][0]) == [
+        "splent product:create",
+        "my_app",
+        "--spl cms_spl",
+        "--spl-doi 10.5281/zenodo.21954373",
+    ]
 
 
-def test_arguments_without_a_slash_stay_one_box():
-    out = _render(["splent product:deselect", "splent product:derive --dev"])
+def test_a_trailing_flag_is_a_piece_of_its_own():
+    out = _render(
+        [
+            "splent product:deselect",
+            "splent product:derive --dev",
+            "splent feature:install splent-io/splent_feature_auth --editable",
+        ]
+    )
 
-    assert "store-cmd__part" not in "".join(out["html"])
-    assert out["html"][1].count("store-cmd__arg") == 3
-
-
-def test_an_argument_ending_in_a_slash_is_left_whole():
-    out = _render(["ls dir/"])
-
-    assert '<span class="store-cmd__arg">dir/</span>' in out["html"][0]
+    assert _chunks(out["html"][0]) == ["splent product:deselect"]
+    assert _chunks(out["html"][1]) == ["splent product:derive", "--dev"]
+    assert _chunks(out["html"][2])[-1] == "--editable"
 
 
 def test_copy_still_gets_the_commands_verbatim():

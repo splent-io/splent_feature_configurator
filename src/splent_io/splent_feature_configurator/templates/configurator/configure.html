@@ -6,13 +6,14 @@
    and the name, so a narrow card wraps after the slash rather than at the
    hyphen in "splent-io"; the org is the same everywhere, so a phone hides it
    (skin_store). The description and version come from the marketplace index
-   and are simply left out for a feature it does not publish. #}
-{% macro option_body(feature, auto=true) -%}
+   and are simply left out for a feature it does not publish. The note is
+   filled in by the script with why the card is locked or unavailable. #}
+{% macro option_body(feature) -%}
 <span class="cfg-option__body">
     <span class="cfg-option__name">{{ feature.short }}{% if feature.version %} <span class="store-pill cfg-option__version">v{{ feature.version }}</span>{% endif %}{% if feature.external %} <span class="cfg-option__ext">{{ _("external") }}</span>{% endif %}</span>
     {% if feature.description %}<span class="cfg-option__desc">{{ feature.description }}</span>{% endif %}
     <span class="cfg-option__pkg">{% if feature.org %}<span class="cfg-option__org">{{ feature.org }}/</span>{% endif %}<span class="cfg-option__package">{{ feature.package }}</span></span>
-    {% if auto %}<span class="cfg-option__auto">{{ _("required by your selection") }}</span>{% endif %}
+    <span class="cfg-option__note"></span>
 </span>
 {%- endmacro %}
 
@@ -24,23 +25,126 @@
    title="{{ _('%(name)s in the marketplace, in a new tab', name=feature.short) }}">{{ ck.icon("external-link", 15) }}</a>{% endif %}
 {%- endmacro %}
 
+{# One feature of the model. Its input is a radio when it sits in an
+   alternative group and a checkbox otherwise. The features under it (its own
+   options, groups and sections) follow the card, indented, and the card
+   spans the whole row so they line up under it. #}
+{% macro render_feature(feature) -%}
+{% set nested = feature.options or feature.choices or feature.sections %}
+<div class="cfg-node{% if nested %} cfg-node--parent{% endif %}">
+    <label class="cfg-option{% if feature.input == 'radio' %} cfg-option--radio{% endif %}" for="cfg-f-{{ feature.name }}">
+        <input class="cfg-option__input" type="{{ feature.input }}"
+               {% if feature.input == 'radio' %}name="cfg-group-{{ feature.group }}"{% endif %}
+               value="{{ feature.name }}" id="cfg-f-{{ feature.name }}"
+               data-feature="{{ feature.name }}"{% if feature.group %} data-group="{{ feature.group }}"{% endif %}>
+        <span class="cfg-option__box">
+            <span class="cfg-option__mark">{{ ck.icon("check", 12) }}</span>
+            {{ option_body(feature) }}
+            {{ option_link(feature) }}
+        </span>
+    </label>
+    {% if nested %}<div class="cfg-children">{{ render_children(feature, 2) }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{# What hangs from a node: its features under mandatory or optional, its
+   alternative and or groups, and the nodes without a package, as headings.
+   Level 1 is the line itself; deeper sections take smaller headings. #}
+{% macro render_children(node, level) -%}
+{% if node.options %}
+<div class="cfg-options">
+    {% for feature in node.options %}{{ render_feature(feature) }}{% endfor %}
+</div>
+{% endif %}
+{% for choice in node.choices %}
+{% set multiple = choice.kind == "or" %}
+<div class="cfg-choice" data-choice-owner="{{ choice.owner }}" data-choice-kind="{{ choice.kind }}">
+    <p class="cfg-choice__head">{{ ck.icon("git-branch", 14) }}{% if choice.owner != node.name %}<span class="cfg-choice__owner">{{ choice.owner }}</span>{% endif %}
+        <span class="cfg-choice__hint">{% if multiple %}{{ _("Pick one or more.") }}{% else %}{{ _("Pick one.") }}{% endif %}</span></p>
+    <p class="cfg-choice__pending" role="status"></p>
+    <div class="cfg-options">
+        {% for member in choice.members %}{{ render_feature(member) }}{% endfor %}
+        {% if not multiple %}
+        <div class="cfg-node">
+            <label class="cfg-option cfg-option--radio" for="cfg-g-{{ choice.owner }}-none">
+                <input class="cfg-option__input" type="radio"
+                       name="cfg-group-{{ choice.owner }}" value=""
+                       id="cfg-g-{{ choice.owner }}-none" data-none-for="{{ choice.owner }}">
+                <span class="cfg-option__box">
+                    <span class="cfg-option__mark">{{ ck.icon("check", 12) }}</span>
+                    <span class="cfg-option__body">
+                        <span class="cfg-option__name">{{ _("None") }}</span>
+                        <span class="cfg-option__pkg">{{ _("skip this group") }}</span>
+                        <span class="cfg-option__note"></span>
+                    </span>
+                </span>
+            </label>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endfor %}
+{% for section in node.sections %}
+<section class="cfg-section cfg-section--level{{ level }}">
+    {% if level == 1 %}
+    <h2 class="cfg-section__title">{{ ck.icon("layers") }}{{ section.name }}</h2>
+    {% else %}
+    <h3 class="cfg-section__title cfg-section__title--sub">{{ section.name }}</h3>
+    {% endif %}
+    {{ render_children(section, level + 1) }}
+</section>
+{% endfor %}
+{%- endmacro %}
+
 {% block title %}{{ _("Configure %(name)s", name=spl.name) }}{% endblock %}
 
 {% block head %}
 <style>
-    /* What this page draws on top of the storefront skin. A feature that
-       was added because the selection requires it keeps its note inside its
-       own card, and the product name field says which name the commands use
-       when it is not the one typed. Amber, like the "Added automatically"
-       block beside them. */
+    /* What this page draws on top of the storefront skin. A feature the
+       selection pulls in is amber with its reason inside the card, one every
+       product has is locked, and one the selection rules out is faded with
+       the reason it cannot be picked. */
+    .cfg-node--parent { grid-column: 1 / -1; }
+    .cfg-children { margin: .6rem 0 0 1.1rem; padding-left: .9rem; border-left: 2px solid #e3e9f1; }
+    .cfg-children > .cfg-options + .cfg-choice,
+    .cfg-children > .cfg-choice + .cfg-choice { margin-top: .9rem; }
+    .cfg-choice { margin: 0 0 1.25rem; padding: .75rem .85rem .85rem; border: 1px dashed #d5dfeb; border-radius: 12px; }
+    .cfg-choice__head { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: 0 0 .6rem; font-weight: 700; font-size: .92rem; color: #0a0f1a; }
+    .cfg-choice__head .store-icon { color: #1a73b2; }
+    .cfg-choice__hint { color: #5b6880; font-weight: 500; font-size: .82rem; }
+    .cfg-choice__pending { display: none; margin: -.2rem 0 .6rem; color: #8a6a00; font-size: .82rem; font-weight: 600; }
+    .cfg-choice--pending { border-style: solid; border-color: #e9c95a; background: #fffcf0; }
+    .cfg-choice--pending .cfg-choice__pending { display: block; }
+    .cfg-section__title--sub { font-size: .95rem; margin: 0 0 .6rem; }
+    .cfg-option__note { display: none; margin-top: .25rem; font-size: .72rem; font-weight: 600; }
+    .cfg-option__note:not(:empty) { display: block; }
     .cfg-option--required .cfg-option__input + .cfg-option__box { border-color: #e9d489; background: #fffdf4; }
-    .cfg-option__auto { display: none; margin-top: .25rem; color: #8a6a00; font-size: .72rem; font-weight: 600; }
-    .cfg-option--required .cfg-option__auto { display: block; }
+    .cfg-option--required .cfg-option__note { color: #8a6a00; }
+    .cfg-option--locked .cfg-option__note { color: #17603e; }
+    .cfg-option--off { cursor: not-allowed; }
+    .cfg-option--off .cfg-option__box { background: #f7f9fc; border-color: #e3e9f1; }
+    .cfg-option--off .cfg-option__name,
+    .cfg-option--off .cfg-option__desc,
+    .cfg-option--off .cfg-option__pkg { opacity: .55; }
+    .cfg-option--off .cfg-option__note { color: #8c2626; }
+    .cfg-option--off:hover .cfg-option__box { border-color: #e3e9f1; }
     .cfg-field__notice { margin: .5rem 0 0; padding: .5rem .75rem; border: 1px solid #f3dfa0; border-radius: 8px;
                          background: #fff7e0; color: #6b5310; font-size: .82rem; font-weight: 500; overflow-wrap: break-word; }
     .cfg-field__notice[hidden] { display: none; }
-    /* One line per command even where the skin does not style .store-cmd. */
-    #cfg-commands .store-cmd { display: block; }
+    .cfg-status--incomplete { background: #fff7e0; border-color: #f3dfa0; color: #6b5310; }
+    .cfg-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .7rem; }
+    .cfg-params { margin: 0; padding-left: 1.1rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .78rem; }
+    .cfg-params li { margin: .2rem 0; overflow-wrap: anywhere; }
+    @media (max-width: 991.98px) {
+        .cfg-bar[data-state="incomplete"] .cfg-bar__icon--error { display: inline-flex; color: #fece3e; }
+    }
+    /* A prompt on each command; a long one wraps between its pieces and
+       its next lines sit under the command text, so they all line up. */
+    #cfg-commands { white-space: normal; text-indent: 0; overflow-x: auto; font-size: .78rem; line-height: 1.6; }
+    #cfg-commands .cfg-cmd { display: block; padding-left: 4ch; text-indent: -4ch; }
+    #cfg-commands .cfg-cmd + .cfg-cmd { margin-top: .3rem; }
+    #cfg-commands .cfg-cmd::before { content: "$ "; white-space: pre; opacity: .45; }
+    #cfg-commands .cfg-cmd__chunk { display: inline-block; white-space: pre; text-indent: 0; vertical-align: top; }
 </style>
 {% endblock %}
 
@@ -56,7 +160,8 @@
 {% block content %}
 <div class="container"
      id="configurator"
-     data-validate-url="{{ url_for('configurator.validate_selection', spl_name=spl.name) }}">
+     data-validate-url="{{ url_for('configurator.validate_selection', spl_name=spl.name) }}"
+     data-initial="{{ initial|tojson|forceescape }}">
 
     <nav class="store-crumbs">
         <a class="store-backlink" href="{{ url_for('configurator.index') }}">
@@ -66,7 +171,6 @@
 
     <div class="cfg-cols">
 
-        {# ── Step 2: feature selection ──────────────────────────────────── #}
         <div>
             <div class="cfg-field">
                 <label for="cfg-product-name" class="cfg-field__label">{{ _("Product name") }}</label>
@@ -79,94 +183,14 @@
                 <p id="cfg-product-name-notice" class="cfg-field__notice" role="status" aria-live="polite" hidden></p>
             </div>
 
-            {% if tree.mandatory %}
+            {% if tree.options or tree.choices %}
             <section class="cfg-section">
-                <h2 class="cfg-section__title">{{ ck.icon("lock") }}{{ _("Core features") }}</h2>
-                <p class="cfg-section__hint">{{ _("Always included in every product of this line.") }}</p>
-                <div class="cfg-options">
-                    {% for feature in tree.mandatory %}
-                    <label class="cfg-option cfg-option--locked" for="cfg-f-{{ feature.short }}">
-                        <input class="cfg-option__input" type="checkbox" checked disabled
-                               id="cfg-f-{{ feature.short }}" data-feature="{{ feature.short }}">
-                        <span class="cfg-option__box">
-                            <span class="cfg-option__mark">{{ ck.icon("check", 12) }}</span>
-                            {{ option_body(feature, auto=false) }}
-                            {{ option_link(feature) }}
-                        </span>
-                    </label>
-                    {% endfor %}
-                </div>
+                <h2 class="cfg-section__title">{{ ck.icon("sliders") }}{{ _("Features") }}</h2>
+                <p class="cfg-section__hint">{{ _("Pick what your product needs. What a feature depends on comes along with it.") }}</p>
+                {{ render_children({"options": tree.options, "choices": tree.choices, "sections": []}, 2) }}
             </section>
             {% endif %}
-
-            {% for group in tree.groups %}
-            {# An "or" group takes any number of its members, so its options
-               are checkboxes; an alternative takes one, so they are radios. #}
-            {% set multiple = group.kind == "or" %}
-            <section class="cfg-section">
-                <h2 class="cfg-section__title">{{ ck.icon("git-branch") }}{{ group.owner }}</h2>
-                <p class="cfg-section__hint">
-                    {% if multiple and group.required %}
-                    {{ _("Pick at least one.") }}
-                    {% elif multiple %}
-                    {{ _("Pick any number, or none.") }}
-                    {% elif group.required %}
-                    {{ _("Exclusive group. Pick exactly one.") }}
-                    {% else %}
-                    {{ _("Exclusive group. Pick one at most.") }}
-                    {% endif %}
-                </p>
-                <div class="cfg-options">
-                    {% for member in group.members %}
-                    <label class="cfg-option{% if not multiple %} cfg-option--radio{% endif %}" for="cfg-f-{{ member.short }}">
-                        <input class="cfg-option__input" type="{{ 'checkbox' if multiple else 'radio' }}"
-                               name="cfg-group-{{ group.owner }}" value="{{ member.short }}"
-                               id="cfg-f-{{ member.short }}" data-feature="{{ member.short }}"
-                               {% if group.required and loop.first %}checked{% endif %}>
-                        <span class="cfg-option__box">
-                            <span class="cfg-option__mark">{{ ck.icon("check", 12) }}</span>
-                            {{ option_body(member) }}
-                            {{ option_link(member) }}
-                        </span>
-                    </label>
-                    {% endfor %}
-                    {% if not group.required and not multiple %}
-                    <label class="cfg-option cfg-option--radio" for="cfg-g-{{ group.owner }}-none">
-                        <input class="cfg-option__input" type="radio"
-                               name="cfg-group-{{ group.owner }}" value=""
-                               id="cfg-g-{{ group.owner }}-none" checked>
-                        <span class="cfg-option__box">
-                            <span class="cfg-option__mark">{{ ck.icon("check", 12) }}</span>
-                            <span class="cfg-option__body">
-                                <span class="cfg-option__name">{{ _("None") }}</span>
-                                <span class="cfg-option__pkg">{{ _("skip this group") }}</span>
-                            </span>
-                        </span>
-                    </label>
-                    {% endif %}
-                </div>
-            </section>
-            {% endfor %}
-
-            {% if tree.optional %}
-            <section class="cfg-section">
-                <h2 class="cfg-section__title">{{ ck.icon("plus") }}{{ _("Optional features") }}</h2>
-                <p class="cfg-section__hint">{{ _("Dependencies are added automatically as you select.") }}</p>
-                <div class="cfg-options">
-                    {% for feature in tree.optional %}
-                    <label class="cfg-option" for="cfg-f-{{ feature.short }}">
-                        <input class="cfg-option__input" type="checkbox"
-                               id="cfg-f-{{ feature.short }}" data-feature="{{ feature.short }}">
-                        <span class="cfg-option__box">
-                            <span class="cfg-option__mark">{{ ck.icon("check", 12) }}</span>
-                            {{ option_body(feature) }}
-                            {{ option_link(feature) }}
-                        </span>
-                    </label>
-                    {% endfor %}
-                </div>
-            </section>
-            {% endif %}
+            {{ render_children({"options": [], "choices": [], "sections": tree.sections}, 1) }}
 
             {# A phone shows the panel below every option, so checking one
                gave no feedback in sight. This bar keeps the verdict at the
@@ -178,6 +202,7 @@
             <div class="cfg-bar" id="cfg-bar" data-state="checking"
                  data-label-checking="{{ _('Checking the selection') }}"
                  data-label-valid="{{ _('Valid selection') }}"
+                 data-label-incomplete="{{ _('Incomplete selection') }}"
                  data-label-invalid="{{ _('Invalid selection') }}"
                  data-label-error="{{ _('Could not validate') }}"
                  data-count-one="{{ _('1 feature') }}"
@@ -200,11 +225,19 @@
             </div>
         </div>
 
-        {# ── Step 3: live validation + commands (sticky) ────────────────── #}
         <aside class="cfg-panel" id="cfg-panel">
 
             <div id="cfg-status-valid" class="cfg-status cfg-status--valid is-hidden" role="status">
                 <span class="cfg-status__head">{{ ck.icon("check-circle", 18) }}{{ _("Valid selection") }}</span>
+            </div>
+
+            <div id="cfg-status-incomplete" class="cfg-status cfg-status--incomplete is-hidden" role="status">
+                <span class="cfg-status__head">{{ ck.icon("alert-triangle", 18) }}{{ _("Incomplete selection") }}</span>
+                <ul id="cfg-pending"></ul>
+                <div id="cfg-suggest" class="cfg-suggest is-hidden">
+                    <div id="cfg-suggest-chips" class="store-chipset"></div>
+                    <button type="button" id="cfg-suggest-add" class="store-copy">{{ ck.icon("plus") }}<span>{{ _("Add them") }}</span></button>
+                </div>
             </div>
 
             <div id="cfg-status-invalid" class="cfg-status cfg-status--invalid is-hidden" role="alert">
@@ -218,8 +251,14 @@
 
             <section id="cfg-auto-section" class="cfg-aside-block cfg-aside-block--auto is-hidden">
                 <h3 class="cfg-aside-block__title">{{ ck.icon("zap") }}{{ _("Added automatically") }}</h3>
-                <p class="cfg-aside-block__hint">{{ _("Required by your selection or by the product line.") }}</p>
+                <p class="cfg-aside-block__hint">{{ _("Required by the features you picked.") }}</p>
                 <div id="cfg-auto" class="store-chipset"></div>
+            </section>
+
+            <section id="cfg-params-section" class="cfg-aside-block is-hidden">
+                <h3 class="cfg-aside-block__title">{{ ck.icon("sliders") }}{{ _("Settings") }}</h3>
+                <p class="cfg-aside-block__hint">{{ _("The product starts with these values, which the line takes into account.") }}</p>
+                <ul id="cfg-params" class="cfg-params"></ul>
             </section>
 
             <section id="cfg-commands-section" class="cfg-aside-block is-hidden">
@@ -249,15 +288,31 @@
     var root = document.getElementById("configurator");
     if (!root) { return; }
 
+    // The features the person picked. Whatever the line forces in or out is
+    // never a decision: the server works it out again on every change, so
+    // unticking a feature also lets go of what it pulled in.
+    var decisions = new Set(JSON.parse(root.dataset.initial || "[]"));
+    var last = null;
+
     var validateUrl = root.dataset.validateUrl;
+    var inputs = Array.prototype.slice.call(root.querySelectorAll("input[data-feature]"));
+    var noneInputs = Array.prototype.slice.call(root.querySelectorAll("input[data-none-for]"));
+    var choices = Array.prototype.slice.call(root.querySelectorAll("[data-choice-owner]"));
     var nameInput = document.getElementById("cfg-product-name");
     var nameNotice = document.getElementById("cfg-product-name-notice");
     var statusValid = document.getElementById("cfg-status-valid");
+    var statusIncomplete = document.getElementById("cfg-status-incomplete");
     var statusInvalid = document.getElementById("cfg-status-invalid");
     var statusError = document.getElementById("cfg-status-error");
+    var pendingList = document.getElementById("cfg-pending");
+    var suggestBox = document.getElementById("cfg-suggest");
+    var suggestChips = document.getElementById("cfg-suggest-chips");
+    var suggestAdd = document.getElementById("cfg-suggest-add");
     var violationsList = document.getElementById("cfg-violations");
     var autoSection = document.getElementById("cfg-auto-section");
     var autoBox = document.getElementById("cfg-auto");
+    var paramsSection = document.getElementById("cfg-params-section");
+    var paramsList = document.getElementById("cfg-params");
     var commandsSection = document.getElementById("cfg-commands-section");
     var commandsPre = document.getElementById("cfg-commands");
     var copyButton = document.getElementById("cfg-copy");
@@ -267,6 +322,9 @@
     var barCount = document.getElementById("cfg-bar-count");
     var barLink = document.getElementById("cfg-bar-link");
     var barLinkLabel = document.getElementById("cfg-bar-link-label");
+
+    function show(el) { el.classList.remove("is-hidden"); }
+    function hide(el) { el.classList.add("is-hidden"); }
 
     function setBar(state, count) {
         // The compact verdict a phone keeps in sight (see the markup above).
@@ -285,38 +343,69 @@
         barLink.setAttribute("href", valid ? "#cfg-commands-section" : "#cfg-panel");
     }
 
-    function collectSelected() {
-        var selected = [];
-        root.querySelectorAll("input[data-feature]").forEach(function (input) {
-            if (input.checked && input.dataset.auto !== "1") {
-                selected.push(input.dataset.feature);
-            }
-        });
-        return selected;
+    function membersOf(owner) {
+        return inputs.filter(function (input) { return input.dataset.group === owner; });
     }
 
-    function paintAutoAdded(autoAdded) {
-        // Auto-required features show as checked + locked in the tree itself,
-        // so "comments pulls in post" is visible where the user is looking.
-        root.querySelectorAll("input[data-feature]").forEach(function (input) {
-            var card = input.closest("label") || input.parentElement;
-            var isAuto = autoAdded.indexOf(input.dataset.feature) !== -1;
-            if (isAuto && !input.checked) {
-                input.checked = true;
-                input.dataset.auto = "1";
-                input.disabled = true;
-                if (card) { card.classList.add("cfg-option--required"); }
-            } else if (!isAuto && input.dataset.auto === "1") {
-                input.checked = false;
-                delete input.dataset.auto;
-                input.disabled = false;
-                if (card) { card.classList.remove("cfg-option--required"); }
-            }
+    function chips(box, names, className) {
+        box.textContent = "";
+        names.forEach(function (name) {
+            var chip = document.createElement("span");
+            chip.className = "store-chip " + className;
+            chip.textContent = name;
+            box.appendChild(chip);
         });
     }
 
-    function show(el) { el.classList.remove("is-hidden"); }
-    function hide(el) { el.classList.add("is-hidden"); }
+    function items(list, texts) {
+        list.textContent = "";
+        texts.forEach(function (text) {
+            var item = document.createElement("li");
+            item.textContent = text;
+            list.appendChild(item);
+        });
+    }
+
+    function paintTree() {
+        // Each card says what the decisions and the last answer make of it:
+        // picked, pulled in (and by what), in every product, or ruled out.
+        var forcedOn = (last && last.forced_on) || {};
+        var forcedOff = (last && last.forced_off) || {};
+        var needed = (last && last.groups_needed) || [];
+        var pending = {};
+        ((last && last.pending) || []).forEach(function (group) { pending[group.owner] = group.message; });
+
+        inputs.forEach(function (input) {
+            var name = input.dataset.feature;
+            var decided = decisions.has(name);
+            var on = !decided && forcedOn[name];
+            var off = !decided && forcedOff[name];
+            var card = input.closest("label");
+            var note = card.querySelector(".cfg-option__note");
+            input.checked = decided || !!on;
+            input.disabled = !!on || !!off;
+            card.classList.toggle("cfg-option--locked", !!on && !!on.core);
+            card.classList.toggle("cfg-option--required", !!on && !on.core);
+            card.classList.toggle("cfg-option--off", !!off);
+            note.textContent = on ? on.message : (off ? off.message : "");
+        });
+
+        noneInputs.forEach(function (input) {
+            var owner = input.dataset.noneFor;
+            var taken = membersOf(owner).some(function (member) { return member.checked; });
+            var mustTake = needed.indexOf(owner) !== -1;
+            var card = input.closest("label");
+            input.disabled = mustTake;
+            input.checked = !taken && !mustTake;
+            card.classList.toggle("cfg-option--off", mustTake);
+        });
+
+        choices.forEach(function (choice) {
+            var message = pending[choice.dataset.choiceOwner];
+            choice.classList.toggle("cfg-choice--pending", !!message);
+            choice.querySelector(".cfg-choice__pending").textContent = message || "";
+        });
+    }
 
     function renderNameNotice(message) {
         // The server answers with the name the commands use. When that is not
@@ -331,78 +420,82 @@
     // one per line, never the text of the markup drawn below.
     var commandsText = "";
 
-    function commandParts(word) {
-        // An argument with a slash is two boxes, up to and after the last
-        // slash, so "splent-io/splent_feature_session_filesystem" breaks after
-        // the slash on a phone instead of at its hyphen or mid word. The same
-        // split as the marketplace's command macro.
-        var cut = word.lastIndexOf("/");
-        if (cut === -1 || cut === word.length - 1) { return [word]; }
-        return [word.slice(0, cut + 1), word.slice(cut + 1)];
+    function commandChunks(command) {
+        // The pieces a wrapped command breaks between: the subcommand, each
+        // argument, and each option with its value. A flag without a value
+        // goes with the option after it, so "--pinned --version v1.28.0"
+        // stays one piece and every feature:install wraps the same way.
+        var words = command.split(" ");
+        var chunks = [words.slice(0, 2).join(" ")];
+        var held = [];
+        for (var i = 2; i < words.length; i++) {
+            var word = words[i];
+            if (word.charAt(0) !== "-") { chunks.push(word); continue; }
+            held.push(word);
+            var next = words[i + 1];
+            if (next === undefined) { chunks.push(held.join(" ")); held = []; continue; }
+            if (next.charAt(0) === "-") { continue; }
+            held.push(next); i++;
+            chunks.push(held.join(" ")); held = [];
+        }
+        return chunks;
     }
 
     function renderCommands(commands) {
-        // One element per command and one per argument, so a narrow terminal
-        // wraps between arguments and never inside one ("--pin" / "ned").
+        // One line per command; a long one wraps only between its pieces,
+        // with the same indent below the first line for all of them.
         commandsText = commands.join("\n");
         commandsPre.textContent = "";
         commands.forEach(function (command) {
             var line = document.createElement("span");
-            line.className = "store-cmd";
-            command.split(" ").forEach(function (word, index) {
+            line.className = "cfg-cmd";
+            commandChunks(command).forEach(function (text, index) {
                 if (index) { line.appendChild(document.createTextNode(" ")); }
-                var arg = document.createElement("span");
-                arg.className = "store-cmd__arg";
-                var parts = commandParts(word);
-                if (parts.length === 1) {
-                    arg.textContent = word;
-                } else {
-                    parts.forEach(function (text) {
-                        var part = document.createElement("span");
-                        part.className = "store-cmd__part";
-                        part.textContent = text;
-                        arg.appendChild(part);
-                    });
-                }
-                line.appendChild(arg);
+                var chunk = document.createElement("span");
+                chunk.className = "cfg-cmd__chunk";
+                chunk.textContent = text;
+                line.appendChild(chunk);
             });
             commandsPre.appendChild(line);
         });
     }
 
     function render(data) {
+        last = data;
         hide(statusError);
         renderNameNotice(data.product_name_message);
+        paintTree();
 
-        violationsList.textContent = "";
-        (data.violations || []).forEach(function (violation) {
-            var item = document.createElement("li");
-            item.textContent = violation.message || violation.code;
-            violationsList.appendChild(item);
+        var violations = data.violations || [];
+        var pulled = Object.keys(data.forced_on || {}).filter(function (name) {
+            return !data.forced_on[name].core;
         });
+        chips(autoBox, pulled, "store-chip--amber");
+        if (pulled.length) { show(autoSection); } else { hide(autoSection); }
 
-        paintAutoAdded(data.auto_added || []);
+        items(paramsList, (data.parameters || []).map(function (p) { return p.says || p.node; }));
+        if ((data.parameters || []).length) { show(paramsSection); } else { hide(paramsSection); }
 
-        autoBox.textContent = "";
-        (data.auto_added || []).forEach(function (short) {
-            var badge = document.createElement("span");
-            badge.className = "store-chip store-chip--amber";
-            badge.textContent = short;
-            autoBox.appendChild(badge);
-        });
-        if ((data.auto_added || []).length) { show(autoSection); } else { hide(autoSection); }
-
-        if (data.selection_valid) {
+        hide(statusValid); hide(statusIncomplete); hide(statusInvalid); hide(commandsSection);
+        var state;
+        if (violations.length) {
+            state = "invalid";
+            items(violationsList, violations.map(function (v) { return v.message || v.code; }));
+            show(statusInvalid);
+        } else if (data.selection_valid) {
+            state = "valid";
             show(statusValid);
-            hide(statusInvalid);
             renderCommands(data.commands || []);
             show(commandsSection);
         } else {
-            hide(statusValid);
-            show(statusInvalid);
-            hide(commandsSection);
+            state = "incomplete";
+            items(pendingList, (data.pending || []).map(function (g) { return g.message; }));
+            var suggestion = data.suggestion || [];
+            chips(suggestChips, suggestion, "store-chip--amber");
+            if (suggestion.length) { show(suggestBox); } else { hide(suggestBox); }
+            show(statusIncomplete);
         }
-        setBar(data.selection_valid ? "valid" : "invalid", (data.selection || []).length);
+        setBar(state, (data.selection || []).length);
     }
 
     var timer = null;
@@ -414,7 +507,7 @@
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-                selected: collectSelected(),
+                selected: Array.from(decisions),
                 product_name: nameInput ? nameInput.value : ""
             })
         })
@@ -428,9 +521,11 @@
             .catch(function () {
                 if (seq === requestSeq) {
                     hide(statusValid);
+                    hide(statusIncomplete);
                     hide(statusInvalid);
                     hide(commandsSection);
                     hide(autoSection);
+                    hide(paramsSection);
                     show(statusError);
                     setBar("error");
                 }
@@ -439,10 +534,45 @@
 
     function scheduleValidate() {
         clearTimeout(timer);
-        timer = setTimeout(validate, 200);
+        timer = setTimeout(validate, 150);
     }
 
-    root.addEventListener("change", scheduleValidate);
+    root.addEventListener("change", function (event) {
+        var input = event.target;
+        var name = input.dataset ? input.dataset.feature : null;
+        if (name) {
+            if (input.type === "radio") {
+                // One member of an alternative: picking it drops the others.
+                membersOf(input.dataset.group).forEach(function (member) {
+                    decisions.delete(member.dataset.feature);
+                });
+                decisions.add(name);
+            } else if (input.checked) {
+                decisions.add(name);
+            } else {
+                decisions.delete(name);
+            }
+        } else if (input.dataset && input.dataset.noneFor) {
+            membersOf(input.dataset.noneFor).forEach(function (member) {
+                decisions.delete(member.dataset.feature);
+            });
+        } else {
+            return;
+        }
+        setBar("checking");
+        paintTree();
+        scheduleValidate();
+    });
+
+    if (suggestAdd) {
+        suggestAdd.addEventListener("click", function () {
+            ((last && last.suggestion) || []).forEach(function (name) { decisions.add(name); });
+            setBar("checking");
+            paintTree();
+            validate();
+        });
+    }
+
     if (nameInput) { nameInput.addEventListener("input", scheduleValidate); }
 
     if (copyButton) {
@@ -457,6 +587,7 @@
         });
     }
 
+    paintTree();
     validate();
 })();
 </script>
