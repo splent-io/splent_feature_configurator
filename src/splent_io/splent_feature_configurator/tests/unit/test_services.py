@@ -80,10 +80,20 @@ MODEL = {
     ],
     "uvl": UVL,
     "parameters": [
-        {"node": "mode_fast", "key": "BASE_MODE", "feature": "base",
-         "default": True, "says": "BASE_MODE = fast"},
-        {"node": "mode_safe", "key": "BASE_MODE", "feature": "base",
-         "default": False, "says": "BASE_MODE = safe"},
+        {
+            "node": "mode_fast",
+            "key": "BASE_MODE",
+            "feature": "base",
+            "default": True,
+            "says": "BASE_MODE = fast",
+        },
+        {
+            "node": "mode_safe",
+            "key": "BASE_MODE",
+            "feature": "base",
+            "default": False,
+            "says": "BASE_MODE = safe",
+        },
     ],
 }
 
@@ -137,7 +147,11 @@ def test_a_feature_the_choices_exclude_is_off_with_the_choice_that_excludes_it(
     result = service.evaluate(engine, ["comments"])
     # comments brings media and skin_b excludes media, so skin_b is out for
     # good; skin_a is then the only skin and comes in on its own.
-    assert result["forced_off"]["skin_b"] == {"by": ["comments"], "missing": "", "dead": False}
+    assert result["forced_off"]["skin_b"] == {
+        "by": ["comments"],
+        "missing": "",
+        "dead": False,
+    }
     assert result["forced_on"]["skin_a"]["by"] == ["comments"]
 
 
@@ -150,7 +164,11 @@ def test_the_other_member_of_an_alternative_is_not_off_since_it_can_replace(
 
 def test_a_feature_whose_contract_needs_a_missing_feature_is_off(service, engine):
     result = service.evaluate(engine, [])
-    assert result["forced_off"]["locked"] == {"by": [], "missing": "ghost", "dead": False}
+    assert result["forced_off"]["locked"] == {
+        "by": [],
+        "missing": "ghost",
+        "dead": False,
+    }
 
 
 def test_choices_that_cannot_go_together_are_a_conflict(service, engine):
@@ -189,7 +207,13 @@ def test_the_page_starts_from_the_smallest_product_without_what_it_entails(engin
     # product, so the page shows it as required instead of ticked.
     assert engine.initial() == ["skin_a"]
     assert engine.completion([]) == ["base", "skin_a"]
-    assert engine.completion(["comments"]) == ["base", "skin_a", "blog", "comments", "media"]
+    assert engine.completion(["comments"]) == [
+        "base",
+        "skin_a",
+        "blog",
+        "comments",
+        "media",
+    ]
 
 
 def test_is_product_is_exactly_what_the_model_accepts(engine):
@@ -269,7 +293,13 @@ def test_product_name_is_normalized_and_defaulted():
 def test_feature_tree_follows_the_model(service, engine):
     tree = service.feature_tree(engine)
     assert [f["short"] for f in tree["options"]] == [
-        "base", "blog", "comments", "media", "redis", "session_redis", "locked",
+        "base",
+        "blog",
+        "comments",
+        "media",
+        "redis",
+        "session_redis",
+        "locked",
     ]
     # base_mode is a parameter: the product keeps its default, no option.
     assert tree["options"][0]["options"] == [] and tree["options"][0]["choices"] == []
@@ -287,7 +317,9 @@ def test_feature_tree_marks_features_absent_from_index_as_external(service, engi
     known = {"base", "skin_a", "skin_b", "blog", "comments"}
     tree = service.feature_tree(engine, known_shorts=known)
     by_short = {f["short"]: f for f in tree["options"]}
-    by_short.update({m["short"]: m for m in tree["sections"][0]["choices"][0]["members"]})
+    by_short.update(
+        {m["short"]: m for m in tree["sections"][0]["choices"][0]["members"]}
+    )
     assert by_short["media"]["external"] is True
     assert all(by_short[short]["external"] is False for short in known)
 

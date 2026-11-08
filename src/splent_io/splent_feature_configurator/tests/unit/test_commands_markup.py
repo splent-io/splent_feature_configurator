@@ -75,8 +75,14 @@ def test_copy_takes_the_commands_not_the_markup():
 
 
 def test_the_lines_wrap_with_one_hanging_indent():
-    assert "#cfg-commands .cfg-cmd { display: block; padding-left: 4ch; text-indent: -4ch; }" in PAGE
-    assert "#cfg-commands .cfg-cmd__chunk { display: inline-block; white-space: pre;" in PAGE
+    assert (
+        "#cfg-commands .cfg-cmd { display: block; padding-left: 4ch; text-indent: -4ch; }"
+        in PAGE
+    )
+    assert (
+        "#cfg-commands .cfg-cmd__chunk { display: inline-block; white-space: pre;"
+        in PAGE
+    )
 
 
 def test_a_feature_install_is_subcommand_package_and_options():

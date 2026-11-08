@@ -316,7 +316,9 @@ class Engine:
             name
             for name in self.order
             if name in active
-            and any(kind in ("alternative", "or") for kind, _ in self.nodes[name].groups)
+            and any(
+                kind in ("alternative", "or") for kind, _ in self.nodes[name].groups
+            )
         ]
 
     def _reason_on(self, name, assumptions, decided) -> dict:
@@ -391,7 +393,9 @@ class Engine:
     def completion(self, selected=()) -> list[str]:
         """The smallest product with these decisions (see _smallest)."""
         with self._lock:
-            return self._smallest([n for n in self.packaged if n in set(selected or ())])
+            return self._smallest(
+                [n for n in self.packaged if n in set(selected or ())]
+            )
 
     def initial(self) -> list[str]:
         """The decisions a page starts with: the smallest product of the

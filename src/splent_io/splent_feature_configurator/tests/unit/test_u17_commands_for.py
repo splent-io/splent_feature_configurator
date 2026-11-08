@@ -26,7 +26,8 @@ def _with_uvl(model):
     lines = ["features", "    demo"]
     for presence in ("mandatory", "optional"):
         members = [
-            (short, f) for short, f in model["features"].items()
+            (short, f)
+            for short, f in model["features"].items()
             if f["presence"] == presence
         ]
         if members:
@@ -181,14 +182,16 @@ def test_required_features_are_installed_first(monkeypatch):
 
 
 def test_contract_requires_also_order_installs(monkeypatch):
-    model = _with_uvl({
-        "features": {
-            "courses": _feature("splent_feature_courses"),
-            "auth": _feature("splent_feature_auth"),
-        },
-        "alternative_groups": [],
-        "constraints": [],
-    })
+    model = _with_uvl(
+        {
+            "features": {
+                "courses": _feature("splent_feature_courses"),
+                "auth": _feature("splent_feature_auth"),
+            },
+            "alternative_groups": [],
+            "constraints": [],
+        }
+    )
     index = dict(ORDER_INDEX, spls=[{"name": "c_spl", "model": model}])
     svc = ConfiguratorService()
     monkeypatch.setattr(svc, "get_index", lambda: index)

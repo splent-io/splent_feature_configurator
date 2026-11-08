@@ -224,8 +224,9 @@ class ConfiguratorService:
                 requires[str(feature["short"])] = [str(dep) for dep in needed]
         return requires
 
-    def feature_tree(self, engine, catalog: dict | None = None,
-                     known_shorts: set[str] | None = None) -> dict:
+    def feature_tree(
+        self, engine, catalog: dict | None = None, known_shorts: set[str] | None = None
+    ) -> dict:
         """The model as the page draws it, following its own tree.
 
         Every node holds ``options`` (its features under mandatory or
@@ -252,8 +253,7 @@ class ConfiguratorService:
                 "package": node.package,
                 "description": published.get("description") or "",
                 "version": published.get("version"),
-                "external": known_shorts is not None
-                and node.short not in known_shorts,
+                "external": known_shorts is not None and node.short not in known_shorts,
                 "input": input_type,
                 "group": group,
                 **children(name),
