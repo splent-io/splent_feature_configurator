@@ -31,6 +31,8 @@ from dataclasses import dataclass, field
 
 FEATURE_PREFIX = "splent_feature_"
 
+logger = logging.getLogger(__name__)
+
 _CACHE: dict[str, "Engine"] = {}
 _CACHE_LOCK = threading.Lock()
 _CACHE_SIZE = 16
@@ -72,6 +74,11 @@ def engine_for(uvl: str, parameters=None, requires=None) -> "Engine":
                 _CACHE.pop(next(iter(_CACHE)))
             _CACHE[key] = engine
     return engine
+
+
+def _satisfiable(solver_class, clauses) -> bool:
+    with solver_class(name="glucose3", bootstrap_with=clauses) as solver:
+        return solver.solve()
 
 
 def _read_model(uvl: str):
@@ -141,6 +148,8 @@ class Engine:
 
         clauses = [list(c) for c in sat.get_all_clauses()]
         clauses.append([self.var[self.root]])
+        # Leaves with no package that the index does not describe.
+        undescribed: list[str] = []
         for name in self.order:
             node = self.nodes[name]
             if node.package or name == self.root:
@@ -159,7 +168,7 @@ class Engine:
             else:
                 # A parameter node no index entry describes, or an abstract
                 # leaf: the CLI never selects either.
-                clauses.append([-v])
+                undescribed.append(name)
         for short, needed in (requires or {}).items():
             name = self.by_short.get(short)
             if not name:
@@ -172,12 +181,29 @@ class Engine:
                 elif target != name:
                     self.requires.setdefault(name, []).append(target)
                     clauses.append([-self.var[name], self.var[target]])
+        # Nodes left free because the index did not say how to set them.
+        self.relaxed: list[str] = []
+        strict = clauses + [[-self.var[n]] for n in undescribed]
+        if _satisfiable(Solver, strict):
+            clauses = strict
+        elif undescribed and _satisfiable(Solver, clauses):
+            # An index built without the solver lists no parameters, and a
+            # mandatory parameter forced off leaves no product at all. Those
+            # nodes are left to the model instead, so the line still
+            # configures.
+            self.relaxed = undescribed
+            logger.warning(
+                "%s has no valid configuration with %s off; the index does "
+                "not describe them, so they are left to the model",
+                self.root,
+                ", ".join(undescribed),
+            )
+        else:
+            raise ModelError("the model has no valid configuration")
         self._clauses = clauses
         self._solver_class = Solver
         self._lock = threading.Lock()
         self._solver = Solver(name="glucose3", bootstrap_with=clauses)
-        if not self._solver.solve():
-            raise ModelError("the model has no valid configuration")
 
     def _walk(self, feature, parent) -> None:
         stack = [(feature, parent)]

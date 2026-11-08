@@ -362,3 +362,34 @@ def test_get_index_returns_none_when_no_source_available(tmp_path, monkeypatch):
 
     assert svc.get_index() is None
     assert svc.list_spls() == []
+
+
+# ── An index built without the solver ─────────────────────────────────
+
+
+def test_a_line_configures_when_the_index_lists_no_parameters(service, caplog):
+    from splent_io.splent_feature_configurator.engine import engine_for
+
+    # base_mode is mandatory under base, so forcing its values off, as the
+    # engine does with nodes the index does not describe, leaves no product.
+    engine = engine_for(UVL, [], {})
+
+    assert sorted(engine.relaxed) == ["mode_fast", "mode_safe"]
+    assert "left to the model" in caplog.text
+    result = service.evaluate(engine, ["skin_a", "session_redis"])
+    assert result["selection_valid"] is True
+    assert "redis" in result["selection"]
+
+
+def test_a_complete_index_leaves_nothing_relaxed(engine):
+    assert engine.relaxed == []
+
+
+def test_a_model_with_no_product_is_still_an_error():
+    from splent_io.splent_feature_configurator.engine import ModelError, engine_for
+
+    uvl = UVL.replace(
+        "    skin_b => !media\n", "    skin_b => !media\n    base => !base\n"
+    )
+    with pytest.raises(ModelError):
+        engine_for(uvl, [], {})
