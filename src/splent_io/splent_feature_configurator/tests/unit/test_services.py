@@ -23,35 +23,73 @@ def _feature(package, presence="optional", group=None, group_kind=None):
     }
 
 
-# Fixture SPL model: one mandatory base, one required alternative group
-# (skin_a | skin_b) and a transitive constraint chain comments => blog => media.
+def _pkg(short):
+    return "{org 'splent-io', package 'splent_feature_%s'}" % short
+
+
+# Fixture SPL: a mandatory base with a parameter, a required alternative group
+# (skin_a | skin_b), a transitive chain comments => blog => media, the
+# session_redis => redis pair the marketplace got wrong, skin_b excluding
+# media, and locked, whose contract needs a feature the line does not have.
+UVL = f"""features
+    demo_spl
+        mandatory
+            base {_pkg("base")}
+                mandatory
+                    base_mode {{param 'BASE_MODE'}}
+                        alternative
+                            mode_fast {{value 'fast'}}
+                            mode_safe {{value 'safe'}}
+            skin
+                alternative
+                    skin_a {_pkg("skin_a")}
+                    skin_b {_pkg("skin_b")}
+        optional
+            blog {_pkg("blog")}
+            comments {_pkg("comments")}
+            media {_pkg("media")}
+            redis {_pkg("redis")}
+            session_redis {_pkg("session_redis")}
+            locked {_pkg("locked")}
+constraints
+    comments => blog
+    blog => media
+    session_redis => redis
+    skin_b => !media
+"""
+
 MODEL = {
     "features": {
         "base": _feature("splent_feature_base", presence="mandatory"),
-        "skin_a": _feature(
-            "splent_feature_skin_a",
-            presence="mandatory",
-            group="skin",
-            group_kind="alternative",
-        ),
-        "skin_b": _feature(
-            "splent_feature_skin_b",
-            presence="mandatory",
-            group="skin",
-            group_kind="alternative",
-        ),
+        "skin_a": _feature("splent_feature_skin_a", "mandatory", "skin", "alternative"),
+        "skin_b": _feature("splent_feature_skin_b", "mandatory", "skin", "alternative"),
         "blog": _feature("splent_feature_blog"),
         "comments": _feature("splent_feature_comments"),
         "media": _feature("splent_feature_media"),
+        "redis": _feature("splent_feature_redis"),
+        "session_redis": _feature("splent_feature_session_redis"),
+        "locked": _feature("splent_feature_locked"),
     },
     "alternative_groups": [
         {"owner": "skin", "kind": "alternative", "members": ["skin_a", "skin_b"]},
     ],
-    "constraints": [["comments", "blog"], ["blog", "media"]],
+    "constraints": [
+        ["comments", "blog"],
+        ["blog", "media"],
+        ["session_redis", "redis"],
+    ],
+    "uvl": UVL,
+    "parameters": [
+        {"node": "mode_fast", "key": "BASE_MODE", "feature": "base",
+         "default": True, "says": "BASE_MODE = fast"},
+        {"node": "mode_safe", "key": "BASE_MODE", "feature": "base",
+         "default": False, "says": "BASE_MODE = safe"},
+    ],
 }
 
 INDEX = {
     "schema": 1,
+    "features": [{"short": "locked", "requires": {"features": ["ghost"]}}],
     "spls": [{"name": "demo_spl", "description": "Demo", "model": MODEL}],
 }
 
@@ -63,47 +101,101 @@ def service(monkeypatch):
     return svc
 
 
-# ── validate_selection ────────────────────────────────────────────────
+@pytest.fixture()
+def engine(service):
+    return service.engine(INDEX["spls"][0], INDEX)
 
 
-def test_mandatory_feature_is_auto_included():
-    result = ConfiguratorService().validate_selection(MODEL, ["skin_a"])
+# ── evaluate: what the choices pull in and rule out ───────────────────
+
+
+def test_every_product_has_the_mandatory_features(service, engine):
+    result = service.evaluate(engine, ["skin_a"])
     assert result["selection_valid"] is True
-    assert "base" in result["auto_added"]
+    assert result["forced_on"]["base"] == {"by": [], "core": True}
     assert "base" in result["selection"]
 
 
-def test_constraint_closure_is_transitive():
-    result = ConfiguratorService().validate_selection(MODEL, ["skin_a", "comments"])
+def test_session_redis_brings_redis_and_says_why(service, engine):
+    result = service.evaluate(engine, ["skin_a", "session_redis"])
     assert result["selection_valid"] is True
-    # comments => blog and blog => media, both auto-added
-    assert "blog" in result["auto_added"]
-    assert "media" in result["auto_added"]
+    assert result["forced_on"]["redis"] == {"by": ["session_redis"], "core": False}
+    assert set(result["selection"]) == {"base", "skin_a", "redis", "session_redis"}
+
+
+def test_requirements_are_transitive_with_the_feature_that_brings_them(service, engine):
+    result = service.evaluate(engine, ["skin_a", "comments"])
+    assert result["selection_valid"] is True
+    assert result["forced_on"]["blog"]["by"] == ["comments"]
+    assert result["forced_on"]["media"]["by"] == ["comments"]
     assert set(result["selection"]) == {"base", "skin_a", "comments", "blog", "media"}
 
 
-def test_alternative_group_with_two_members_is_violation():
-    result = ConfiguratorService().validate_selection(MODEL, ["skin_a", "skin_b"])
+def test_a_feature_the_choices_exclude_is_off_with_the_choice_that_excludes_it(
+    service, engine
+):
+    result = service.evaluate(engine, ["comments"])
+    # comments brings media and skin_b excludes media, so skin_b is out for
+    # good; skin_a is then the only skin and comes in on its own.
+    assert result["forced_off"]["skin_b"] == {"by": ["comments"], "missing": "", "dead": False}
+    assert result["forced_on"]["skin_a"]["by"] == ["comments"]
+
+
+def test_the_other_member_of_an_alternative_is_not_off_since_it_can_replace(
+    service, engine
+):
+    result = service.evaluate(engine, ["skin_a"])
+    assert "skin_b" not in result["forced_off"]
+
+
+def test_a_feature_whose_contract_needs_a_missing_feature_is_off(service, engine):
+    result = service.evaluate(engine, [])
+    assert result["forced_off"]["locked"] == {"by": [], "missing": "ghost", "dead": False}
+
+
+def test_choices_that_cannot_go_together_are_a_conflict(service, engine):
+    result = service.evaluate(engine, ["skin_b", "comments"])
     assert result["selection_valid"] is False
-    codes = [v["code"] for v in result["violations"]]
-    assert "group_conflict" in codes
-    conflict = next(v for v in result["violations"] if v["code"] == "group_conflict")
-    assert conflict["group"] == "skin"
-    assert set(conflict["features"]) == {"skin_a", "skin_b"}
+    conflict = next(v for v in result["violations"] if v["code"] == "conflict")
+    assert set(conflict["features"]) == {"skin_b", "comments"}
 
 
-def test_required_alternative_group_without_choice_is_violation():
-    result = ConfiguratorService().validate_selection(MODEL, [])
+def test_a_group_without_its_choice_is_pending_with_the_smallest_fix(service, engine):
+    result = service.evaluate(engine, [])
     assert result["selection_valid"] is False
-    codes = [v["code"] for v in result["violations"]]
-    assert "group_required" in codes
+    assert result["complete"] is False
+    assert result["violations"] == []
+    assert "skin" in result["groups_needed"]
+    assert result["pending"] == [
+        {"owner": "skin", "kind": "alternative", "members": ["skin_a", "skin_b"]}
+    ]
+    assert result["suggestion"] == ["skin_a"]
 
 
-def test_unknown_feature_is_violation():
-    result = ConfiguratorService().validate_selection(MODEL, ["skin_a", "nope"])
+def test_the_parameters_a_complete_product_starts_with(service, engine):
+    result = service.evaluate(engine, ["skin_a"])
+    assert result["parameters"] == [{"node": "mode_fast", "says": "BASE_MODE = fast"}]
+
+
+def test_unknown_feature_is_violation(service, engine):
+    result = service.evaluate(engine, ["skin_a", "nope"])
     assert result["selection_valid"] is False
     codes = [v["code"] for v in result["violations"]]
     assert "unknown_feature" in codes
+
+
+def test_the_page_starts_from_the_smallest_product_without_what_it_entails(engine):
+    # skin_a is the smallest product's one decision; base comes with every
+    # product, so the page shows it as required instead of ticked.
+    assert engine.initial() == ["skin_a"]
+    assert engine.completion([]) == ["base", "skin_a"]
+    assert engine.completion(["comments"]) == ["base", "skin_a", "blog", "comments", "media"]
+
+
+def test_is_product_is_exactly_what_the_model_accepts(engine):
+    assert engine.is_product(["base", "skin_a"]) is True
+    assert engine.is_product(["base", "skin_a", "session_redis"]) is False
+    assert engine.is_product(["base", "skin_a", "skin_b"]) is False
 
 
 # ── validate + command generation ─────────────────────────────────────
@@ -133,7 +225,23 @@ def test_commands_are_correct_and_ordered(service):
     ]
 
 
-def test_invalid_selection_generates_no_commands(service):
+def test_the_commands_install_what_a_choice_brings(service):
+    result = service.validate("demo_spl", ["skin_a", "session_redis"], "shop")
+    installs = [c for c in result["commands"] if "feature:install" in c]
+    assert installs.index(
+        "splent feature:install splent-io/splent_feature_redis --editable"
+    ) < installs.index(
+        "splent feature:install splent-io/splent_feature_session_redis --editable"
+    )
+
+
+def test_an_incomplete_selection_generates_no_commands(service):
+    result = service.validate("demo_spl", [], "shop")
+    assert result["selection_valid"] is False
+    assert result["commands"] == []
+
+
+def test_a_conflicting_selection_generates_no_commands(service):
     result = service.validate("demo_spl", ["skin_a", "skin_b"], "shop")
     assert result["selection_valid"] is False
     assert result["commands"] == []
@@ -141,6 +249,11 @@ def test_invalid_selection_generates_no_commands(service):
 
 def test_validate_unknown_spl_returns_none(service):
     assert service.validate("ghost_spl", ["skin_a"], "shop") is None
+
+
+def test_an_index_without_model_text_has_no_engine(service):
+    old = {"name": "old_spl", "model": dict(MODEL, uvl=None)}
+    assert service.engine(old) is None
 
 
 def test_product_name_is_normalized_and_defaulted():
@@ -153,26 +266,28 @@ def test_product_name_is_normalized_and_defaulted():
 # ── feature_tree ──────────────────────────────────────────────────────
 
 
-def test_feature_tree_buckets_and_group_required():
-    tree = ConfiguratorService().feature_tree(MODEL)
-    assert [f["short"] for f in tree["mandatory"]] == ["base"]
-    assert {f["short"] for f in tree["optional"]} == {"blog", "comments", "media"}
-    assert len(tree["groups"]) == 1
-    group = tree["groups"][0]
-    assert group["owner"] == "skin"
-    assert group["required"] is True
-    assert [m["short"] for m in group["members"]] == ["skin_a", "skin_b"]
+def test_feature_tree_follows_the_model(service, engine):
+    tree = service.feature_tree(engine)
+    assert [f["short"] for f in tree["options"]] == [
+        "base", "blog", "comments", "media", "redis", "session_redis", "locked",
+    ]
+    # base_mode is a parameter: the product keeps its default, no option.
+    assert tree["options"][0]["options"] == [] and tree["options"][0]["choices"] == []
+    (skin,) = tree["sections"]
+    assert skin["name"] == "skin"
+    (choice,) = skin["choices"]
+    assert choice["kind"] == "alternative"
+    assert [m["short"] for m in choice["members"]] == ["skin_a", "skin_b"]
+    assert {m["input"] for m in choice["members"]} == {"radio"}
 
 
-def test_feature_tree_marks_features_absent_from_index_as_external():
+def test_feature_tree_marks_features_absent_from_index_as_external(service, engine):
     # The model may reference features that are not published in the index
     # (e.g. only on GitHub/PyPI): they are annotated, never dropped.
     known = {"base", "skin_a", "skin_b", "blog", "comments"}
-    tree = ConfiguratorService().feature_tree(MODEL, known_shorts=known)
-    by_short = {
-        f["short"]: f
-        for f in tree["mandatory"] + tree["optional"] + tree["groups"][0]["members"]
-    }
+    tree = service.feature_tree(engine, known_shorts=known)
+    by_short = {f["short"]: f for f in tree["options"]}
+    by_short.update({m["short"]: m for m in tree["sections"][0]["choices"][0]["members"]})
     assert by_short["media"]["external"] is True
     assert all(by_short[short]["external"] is False for short in known)
 

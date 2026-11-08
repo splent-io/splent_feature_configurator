@@ -20,6 +20,27 @@ def _feature(package, org="splent-io", presence="optional"):
     }
 
 
+def _with_uvl(model):
+    """The model with its UVL text, a flat tree of the same features and
+    constraints, which is what the configurator solves."""
+    lines = ["features", "    demo"]
+    for presence in ("mandatory", "optional"):
+        members = [
+            (short, f) for short, f in model["features"].items()
+            if f["presence"] == presence
+        ]
+        if members:
+            lines.append(f"        {presence}")
+            lines += [
+                f"            {short} {{org '{f['org']}', package '{f['package']}'}}"
+                for short, f in members
+            ]
+    if model["constraints"]:
+        lines.append("constraints")
+        lines += [f"    {a} => {b}" for a, b in model["constraints"]]
+    return dict(model, uvl="\n".join(lines) + "\n")
+
+
 MODEL = {
     "features": {
         "base": _feature("splent_feature_base", presence="mandatory"),
@@ -29,6 +50,7 @@ MODEL = {
     "alternative_groups": [],
     "constraints": [],
 }
+MODEL = _with_uvl(MODEL)
 
 INDEX = {
     "schema": 1,
@@ -109,6 +131,7 @@ ORDER_MODEL = {
         ["media", "auth"],
     ],
 }
+ORDER_MODEL = _with_uvl(ORDER_MODEL)
 
 ORDER_INDEX = {
     "schema": 1,
@@ -145,27 +168,27 @@ def test_required_features_are_installed_first(monkeypatch):
     assert position["redis"] < position["session_redis"]
     assert position["media"] < position["courses"]
     assert position["auth"] < position["media"]
-    # Declaration order is kept wherever nothing forces a change.
+    # The order of the UVL tree is kept wherever nothing forces a change.
     assert order == [
         "settings",
         "theme",
+        "auth",
         "redis",
         "session_redis",
-        "auth",
         "media",
         "courses",
     ]
 
 
 def test_contract_requires_also_order_installs(monkeypatch):
-    model = {
+    model = _with_uvl({
         "features": {
             "courses": _feature("splent_feature_courses"),
             "auth": _feature("splent_feature_auth"),
         },
         "alternative_groups": [],
         "constraints": [],
-    }
+    })
     index = dict(ORDER_INDEX, spls=[{"name": "c_spl", "model": model}])
     svc = ConfiguratorService()
     monkeypatch.setattr(svc, "get_index", lambda: index)

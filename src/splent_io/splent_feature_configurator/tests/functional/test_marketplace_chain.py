@@ -23,6 +23,20 @@ marketplace_services = pytest.importorskip(
     reason="the chain tests need the marketplace feature installed",
 )
 
+CHAIN_UVL = """features
+    chain_spl
+        mandatory
+            base {org 'splent-io', package 'splent_feature_base'}
+            session
+                alternative
+                    session_a {org 'splent-io', package 'splent_feature_session_a'}
+                    session_b {org 'splent-io', package 'splent_feature_session_b'}
+        optional
+            cache {org 'splent-io', package 'splent_feature_cache'}
+constraints
+    session_b => cache
+"""
+
 CHAIN_INDEX = {
     "schema": 1,
     "generated_at": "2026-07-26T00:00:00+00:00",
@@ -70,6 +84,7 @@ CHAIN_INDEX = {
                     }
                 ],
                 "constraints": [["session_b", "cache"]],
+                "uvl": CHAIN_UVL,
             },
         }
     ],

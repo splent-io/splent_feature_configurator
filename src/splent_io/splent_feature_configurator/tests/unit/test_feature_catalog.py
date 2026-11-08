@@ -38,6 +38,14 @@ MODEL = {
     },
     "alternative_groups": [],
     "constraints": [],
+    "uvl": """features
+    demo
+        mandatory
+            auth {org 'splent-io', package 'splent_feature_auth'}
+        optional
+            mail {org 'splent-io', package 'splent_feature_mail'}
+            ghost {org 'splent-io', package 'splent_feature_ghost'}
+""",
 }
 
 
@@ -57,17 +65,21 @@ def test_an_empty_index_is_an_empty_catalog():
 def test_the_tree_carries_what_the_catalog_says():
     service = ConfiguratorService()
     tree = service.feature_tree(
-        MODEL, known_shorts={"auth", "mail"}, catalog=service.feature_catalog(INDEX)
+        service.engine({"model": MODEL}),
+        known_shorts={"auth", "mail"},
+        catalog=service.feature_catalog(INDEX),
     )
 
-    auth = tree["mandatory"][0]
-    ghost = next(f for f in tree["optional"] if f["short"] == "ghost")
+    auth = tree["options"][0]
+    ghost = next(f for f in tree["options"] if f["short"] == "ghost")
     assert auth["description"] == "Accounts" and auth["version"] == "1.19.1"
     assert ghost["description"] == "" and ghost["version"] is None
     assert ghost["external"] is True
 
 
-def test_without_a_catalog_the_tree_is_as_before():
-    tree = ConfiguratorService().feature_tree(MODEL)
+def test_without_a_catalog_a_card_has_no_description_or_version():
+    service = ConfiguratorService()
+    tree = service.feature_tree(service.engine({"model": MODEL}))
 
-    assert "description" not in tree["mandatory"][0]
+    assert tree["options"][0]["description"] == ""
+    assert tree["options"][0]["version"] is None

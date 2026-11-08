@@ -26,6 +26,20 @@ def _feature(package, presence="optional", group=None, group_kind=None):
     }
 
 
+DEMO_UVL = """features
+    demo_spl
+        mandatory
+            base {org 'splent-io', package 'splent_feature_base'}
+            skin
+                alternative
+                    skin_a {org 'splent-io', package 'splent_feature_skin_a'}
+                    skin_b {org 'splent-io', package 'splent_feature_skin_b'}
+        optional
+            blog {org 'splent-io', package 'splent_feature_blog'}
+constraints
+    blog => base
+"""
+
 FAKE_INDEX = {
     "schema": 1,
     # blog is deliberately absent: model features missing from the published
@@ -60,6 +74,7 @@ FAKE_INDEX = {
                     },
                 ],
                 "constraints": [["blog", "base"]],
+                "uvl": DEMO_UVL,
             },
         },
         {"name": "empty_spl", "description": "No model yet", "model": None},
@@ -125,7 +140,8 @@ def test_the_required_by_note_sits_inside_its_card(configurator_client):
     blog_card = html.split('id="cfg-f-blog"')[1].split("</label>")[0]
     box = blog_card.split('class="cfg-option__box"')[1]
 
-    assert "required by your selection" in box
+    # The page writes why a feature is in or out into this note.
+    assert 'class="cfg-option__note"' in box
     # The label itself no longer carries the note, which the skin drew as a
     # strip outside the card.
     assert "data-auto-label" not in html
@@ -208,8 +224,9 @@ def test_validate_group_conflict_reports_violation(configurator_client):
     assert data["commands"] == []
     assert data["violations"]
     violation = data["violations"][0]
-    assert violation["code"] == "group_conflict"
-    assert violation["message"]  # translated, human-readable
+    assert violation["code"] == "conflict"
+    assert set(violation["features"]) == {"skin_a", "skin_b"}
+    assert "cannot go together" in violation["message"]
 
 
 def test_validate_unknown_spl_is_404(configurator_client):

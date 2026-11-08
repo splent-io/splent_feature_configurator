@@ -26,6 +26,30 @@ def _feature(package, presence="optional", group=None, group_kind=None):
     }
 
 
+def _leaf(short):
+    return f"{short} {{org 'splent-io', package 'splent_feature_{short}'}}"
+
+
+UVL = f"""features
+    cards_spl
+        mandatory
+            {_leaf("base")}
+            session
+                alternative
+                    {_leaf("session_disk")}
+                    {_leaf("session_redis")}
+        optional
+            captcha
+                alternative
+                    {_leaf("cloudflare")}
+                    {_leaf("recaptcha")}
+            feeds
+                or
+                    {_leaf("rss")}
+                    {_leaf("atom")}
+            {_leaf("ghost")}
+"""
+
 INDEX = {
     "schema": 1,
     "features": [
@@ -106,6 +130,7 @@ INDEX = {
                     {"owner": "feeds", "kind": "or", "members": ["rss", "atom"]},
                 ],
                 "constraints": [],
+                "uvl": UVL,
             },
         }
     ],
@@ -179,18 +204,18 @@ def test_the_package_is_two_boxes_org_then_name(page):
     ) in redis
 
 
-def test_groups_are_worded_by_their_real_cardinality(page):
+def test_groups_are_worded_by_their_kind(page):
     html, _app = page
 
     def hint(owner):
-        section = html.split(f"</svg>{owner}</h2>", 1)[1]
-        return section.split("</p>", 1)[0]
+        choice = html.split(f'data-choice-owner="{owner}"', 1)[1]
+        return choice.split('class="cfg-choice__hint">', 1)[1].split("</span>", 1)[0]
 
-    assert "Pick exactly one." in hint("session")
-    # captcha sits under optional: none is a valid answer.
-    assert "Pick one at most." in hint("captcha")
-    assert "exactly" not in hint("captcha")
-    assert "Pick any number, or none." in hint("feeds")
+    # Whether a group must be answered at all is the solver's call, which
+    # the page shows live; the heading only says how many it takes.
+    assert hint("session") == "Pick one."
+    assert hint("captcha") == "Pick one."
+    assert hint("feeds") == "Pick one or more."
 
 
 def test_an_or_group_takes_checkboxes_and_offers_no_none(page):

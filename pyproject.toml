@@ -11,8 +11,14 @@ license = "LGPL-3.0-or-later"
 license-files = ["COPYING", "COPYING.LESSER"]
 
 dependencies = [
+    "flamapy-fw>=2.5.0,<2.7",
+    "flamapy-fm>=2.5.0,<2.7",
+    "flamapy-sat>=2.5.0,<2.7",
     "splent_framework>=1.30.0",
 ]
+
+[tool.uv]
+override-dependencies = ["python-sat>=1.8.dev19"]
 
 [tool.setuptools]
 package-dir = { "" = "src" }
@@ -26,7 +32,7 @@ exclude = ["*.tests", "*.tests.*"]
 cli_version = "1.14.0"
 
 [tool.splent.contract]
-description = "UVL configurator for the SPLENT marketplace. Pick an SPL, select features with live variability validation, and get the exact splent commands to build the product"
+description = "UVL configurator for the SPLENT marketplace. Pick an SPL and select features while a SAT solver says what each choice pulls in or rules out; the splent commands appear only for a complete product"
 archetype = "light"
 
 [tool.splent.contract.provides]

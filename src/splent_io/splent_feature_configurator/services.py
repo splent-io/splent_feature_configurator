@@ -1,10 +1,11 @@
-"""ConfiguratorService — the UVL configurator behind the marketplace.
+"""ConfiguratorService, the UVL configurator behind the marketplace.
 
-Given an SPL from the marketplace index, it lets a caller pick a set of
-features and validates the selection against the SPL variability model
-(mandatory features, requires-constraints, alternative groups) without any
-external solver. For a valid selection it produces the exact ``splent``
-commands that build the product.
+Given an SPL from the marketplace index, it lets a caller pick features and
+solves the selection against the SPL's whole feature model with a SAT solver
+(engine.py): what the choices pull in and rule out, and why, and whether
+they make a complete product. A complete product is exactly one ``splent
+product:validate`` accepts, and for it the service produces the ``splent``
+commands that build it.
 
 The marketplace index is obtained through a SOFT dependency on the
 marketplace feature (``MarketplaceService`` via the service locator). When
@@ -19,6 +20,8 @@ import re
 from pathlib import Path
 
 from flask import current_app, has_app_context
+
+from splent_io.splent_feature_configurator.engine import ModelError, engine_for
 
 INDEX_SCHEMA = 1
 INDEX_URL_ENV = "SPLENT_INDEX_URL"
@@ -41,7 +44,7 @@ _RESERVED_PREFIXES = ("splent_feature_", "splent_spl_")
 
 
 class ConfiguratorService:
-    """Plain service (no DB): index access + variability validation."""
+    """Plain service (no DB): index access and the solved model."""
 
     # ── Marketplace index (soft dependency) ───────────────────────────
 
@@ -134,7 +137,7 @@ class ConfiguratorService:
                 {
                     "name": spl.get("name"),
                     "description": spl.get("description", ""),
-                    "has_model": bool(model.get("features")),
+                    "has_model": bool(model.get("features")) and bool(model.get("uvl")),
                     "feature_count": len(model.get("features") or {}),
                 }
             )
@@ -185,159 +188,139 @@ class ConfiguratorService:
             }
         return catalog
 
-    def feature_tree(
-        self,
-        model: dict,
-        known_shorts: set[str] | None = None,
-        catalog: dict | None = None,
-    ) -> dict:
-        """Shape the flat model into what the configurator page renders.
+    # ── The model, solved ─────────────────────────────────────────────
 
-        Returns ``{"mandatory": [...], "optional": [...], "groups": [...]}``
-        where each feature dict carries ``short`` plus its index attributes,
-        and each group carries ``owner``, ``kind``, ``members`` and
-        ``required`` (True when its members sit under ``mandatory``).
-
-        When ``known_shorts`` is given, every feature also carries
-        ``external``: True for model features absent from the index. When
-        ``catalog`` is given (see :meth:`feature_catalog`), every feature
-        carries the ``description`` and ``version`` the index publishes for
-        it, empty for one the index does not have.
-        """
-        features = model.get("features") or {}
-
-        def entry(short: str) -> dict:
-            info = {"short": short, **features[short]}
-            if known_shorts is not None:
-                info["external"] = short not in known_shorts
-            if catalog is not None:
-                published = catalog.get(short) or {}
-                info["description"] = published.get("description") or ""
-                info["version"] = published.get("version")
-            return info
-
-        groups = []
-        grouped: set[str] = set()
-        for group in model.get("alternative_groups") or []:
-            members = [m for m in group.get("members", []) if m in features]
-            grouped.update(members)
-            groups.append(
-                {
-                    "owner": group.get("owner"),
-                    "kind": group.get("kind", "alternative"),
-                    "members": [entry(m) for m in members],
-                    "required": any(
-                        features[m].get("presence") == "mandatory" for m in members
-                    ),
-                }
+    def engine(self, spl: dict | None, index: dict | None = None):
+        """The solved model of an SPL, or None when the index carries no
+        model text for it (an index older than splent_cli 1.62) or the
+        model cannot be read."""
+        model = (spl or {}).get("model") or {}
+        uvl = model.get("uvl")
+        if not isinstance(uvl, str) or not uvl.strip():
+            return None
+        try:
+            return engine_for(
+                uvl,
+                model.get("parameters") or [],
+                self.contract_requires(index),
             )
-        mandatory, optional = [], []
-        for short, info in features.items():
-            if short in grouped:
+        except ModelError:
+            if has_app_context():
+                current_app.logger.exception(
+                    "configurator: cannot solve the model of %s", spl.get("name")
+                )
+            return None
+
+    def contract_requires(self, index: dict | None = None) -> dict:
+        """The features each published feature's contract requires, by
+        short name, so the solver never offers a feature without them."""
+        index = (index if index is not None else self.get_index()) or {}
+        requires = {}
+        for feature in index.get("features") or []:
+            if not isinstance(feature, dict) or not feature.get("short"):
                 continue
-            bucket = mandatory if info.get("presence") == "mandatory" else optional
-            bucket.append(entry(short))
-        return {"mandatory": mandatory, "optional": optional, "groups": groups}
+            needed = (feature.get("requires") or {}).get("features") or []
+            if isinstance(needed, list) and needed:
+                requires[str(feature["short"])] = [str(dep) for dep in needed]
+        return requires
 
-    # ── Variability validation (own logic, no solver, no network) ─────
+    def feature_tree(self, engine, catalog: dict | None = None,
+                     known_shorts: set[str] | None = None) -> dict:
+        """The model as the page draws it, following its own tree.
 
-    def validate_selection(self, model: dict, selected: list[str]) -> dict:
-        """Validate ``selected`` against the SPL model.
-
-        Applies, in order:
-
-        1. Mandatory features outside alternative groups are always part of
-           the product (auto-added when missing).
-        2. Transitive closure of the requires-constraints ``a => b``
-           (auto-adds every implied feature).
-        3. Alternative groups: an ``alternative`` group admits at most one
-           member; a required group (members under ``mandatory``) admits no
-           empty choice.
-
-        Returns ``{"selection_valid", "selection", "auto_added",
-        "violations"}`` where violations are structured dicts
-        (``code`` + context) so callers can translate them.
+        Every node holds ``options`` (its features under mandatory or
+        optional, as checkboxes), ``choices`` (its alternative and or groups,
+        as radios and checkboxes) and ``sections`` (the nodes without a
+        package under it, drawn as headings). A parameter node is left out:
+        the product keeps its feature's default, which the panel shows.
+        Each feature carries its package, the description and version the
+        index publishes, and ``external`` when the index does not have it.
         """
-        features = model.get("features") or {}
-        violations: list[dict] = []
-        auto_added: list[str] = []
-        chosen: set[str] = set()
+        catalog = catalog or {}
 
-        for short in selected or []:
-            if short in features:
-                chosen.add(short)
-            else:
-                violations.append({"code": "unknown_feature", "feature": short})
+        def is_param(name):
+            attributes = engine.nodes[name].attributes
+            return "param" in attributes or "value" in attributes
 
-        grouped = {
-            member
-            for group in model.get("alternative_groups") or []
-            for member in group.get("members", [])
-        }
+        def feature(name, input_type="checkbox", group=""):
+            node = engine.nodes[name]
+            published = catalog.get(node.short) or {}
+            return {
+                "name": name,
+                "short": node.short,
+                "org": node.attributes.get("org") or DEFAULT_ORG,
+                "package": node.package,
+                "description": published.get("description") or "",
+                "version": published.get("version"),
+                "external": known_shorts is not None
+                and node.short not in known_shorts,
+                "input": input_type,
+                "group": group,
+                **children(name),
+            }
 
-        # 1. mandatory features (outside groups) are always included
-        for short, info in features.items():
-            if (
-                info.get("presence") == "mandatory"
-                and short not in grouped
-                and short not in chosen
-            ):
-                chosen.add(short)
-                auto_added.append(short)
+        def section(name):
+            return {"name": name, **children(name)}
 
-        # 2. transitive closure of a => b constraints
-        constraints = [
-            pair for pair in (model.get("constraints") or []) if len(pair) == 2
+        def children(name):
+            options, choices, sections = [], [], []
+            for kind, members in engine.nodes[name].groups:
+                members = [m for m in members if not is_param(m)]
+                if kind in ("alternative", "or"):
+                    packaged = [m for m in members if engine.nodes[m].package]
+                    if packaged:
+                        input_type = "radio" if kind == "alternative" else "checkbox"
+                        choices.append(
+                            {
+                                "owner": name,
+                                "kind": kind,
+                                "members": [
+                                    feature(m, input_type, name) for m in packaged
+                                ],
+                            }
+                        )
+                    sections.extend(
+                        section(m) for m in members if not engine.nodes[m].package
+                    )
+                    continue
+                for member in members:
+                    if engine.nodes[member].package:
+                        options.append(feature(member))
+                    else:
+                        sections.append(section(member))
+            return {"options": options, "choices": choices, "sections": sections}
+
+        return section(engine.root)
+
+    # ── Validation ────────────────────────────────────────────────────
+
+    def evaluate(self, engine, selected: list[str]) -> dict:
+        """What the page shows for the features the person ticked.
+
+        ``selection_valid`` is true only for a complete product, exactly the
+        set ``splent product:validate`` accepts. ``forced_on`` and
+        ``forced_off`` say which features the choices pull in or rule out,
+        and why; ``pending`` lists the groups still waiting for a choice and
+        ``suggestion`` the smallest set of features that completes it.
+        """
+        state = engine.evaluate(selected)
+        violations = [
+            {"code": "unknown_feature", "feature": name} for name in state["unknown"]
         ]
-        for a, b in constraints:
-            if b not in features:
-                violations.append(
-                    {
-                        "code": "unknown_constraint_target",
-                        "feature": b,
-                        "required_by": a,
-                    }
-                )
-        applicable = [(a, b) for a, b in constraints if b in features]
-        changed = True
-        while changed:
-            changed = False
-            for a, b in applicable:
-                if a in chosen and b not in chosen:
-                    chosen.add(b)
-                    auto_added.append(b)
-                    changed = True
-
-        # 3. alternative groups
-        for group in model.get("alternative_groups") or []:
-            members = [m for m in group.get("members", []) if m in features]
-            chosen_members = [m for m in members if m in chosen]
-            required = any(features[m].get("presence") == "mandatory" for m in members)
-            if (
-                group.get("kind", "alternative") == "alternative"
-                and len(chosen_members) > 1
-            ):
-                violations.append(
-                    {
-                        "code": "group_conflict",
-                        "group": group.get("owner"),
-                        "features": chosen_members,
-                    }
-                )
-            if required and not chosen_members:
-                violations.append(
-                    {
-                        "code": "group_required",
-                        "group": group.get("owner"),
-                        "features": members,
-                    }
-                )
-
+        if state["conflict"]:
+            violations.append({"code": "conflict", "features": state["conflict"]})
+        valid = state["complete"] and not violations
         return {
-            "selection_valid": not violations,
-            # final selection in model declaration order (mandatory first)
-            "selection": [s for s in features if s in chosen],
-            "auto_added": auto_added,
+            "selection_valid": valid,
+            "complete": state["complete"],
+            "selection": state["product"],
+            "auto_added": list(state["forced_on"]),
+            "forced_on": state["forced_on"],
+            "forced_off": state["forced_off"],
+            "groups_needed": state["groups_needed"],
+            "pending": state["pending"],
+            "suggestion": state["suggestion"],
+            "parameters": state["parameters_on"] if valid else [],
             "violations": violations,
         }
 
@@ -496,23 +479,30 @@ class ConfiguratorService:
 
     # ── Entry point used by the routes ────────────────────────────────
 
+    def initial_selection(self, engine) -> list[str]:
+        """What the page starts with: the smallest product of the line, as
+        the choices that make it (Engine.initial)."""
+        return engine.initial()
+
     def validate(
         self, spl_name: str, selected: list[str], product_name: str = ""
     ) -> dict | None:
-        """Full validation for one SPL. ``None`` when the SPL is unknown."""
+        """Full validation for one SPL. ``None`` when the SPL is unknown or
+        the index carries no model the configurator can solve."""
+        index = self.get_index()
         spl = self.get_spl(spl_name)
-        model = (spl or {}).get("model") or {}
-        if not model.get("features"):
+        engine = self.engine(spl, index)
+        if engine is None:
             return None
-        result = self.validate_selection(model, selected)
+        model = spl.get("model") or {}
+        result = self.evaluate(engine, selected)
         # The name the commands use, and whether it differs from what was
         # typed, so the page can tell the user instead of rewriting silently.
         result["product_name"] = self.normalize_product_name(product_name)
         result["product_name_changed"] = result["product_name"] != (
             (product_name or "").strip()
         )
-        uvl = (spl or {}).get("uvl")
-        index = self.get_index() if result["selection_valid"] else None
+        uvl = spl.get("uvl")
         result["commands"] = (
             self.commands_for(
                 spl_name,

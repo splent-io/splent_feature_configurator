@@ -7,34 +7,47 @@ from splent_framework.services.service_locator import service_proxy
 configurator_service = service_proxy("ConfiguratorService")
 
 
+def _names(names) -> str:
+    return ", ".join(names or [])
+
+
 def _violation_message(violation: dict) -> str:
     """Translate a structured violation into a human-readable message."""
     code = violation.get("code")
-    features = ", ".join(violation.get("features", []))
     if code == "unknown_feature":
         return _(
             "Feature '%(feature)s' does not exist in this SPL",
             feature=violation.get("feature"),
         )
-    if code == "unknown_constraint_target":
+    if code == "conflict":
         return _(
-            "'%(required_by)s' requires '%(feature)s', which is not in this SPL model",
-            required_by=violation.get("required_by"),
-            feature=violation.get("feature"),
-        )
-    if code == "group_conflict":
-        return _(
-            "Group '%(group)s' is exclusive: choose only one of %(features)s",
-            group=violation.get("group"),
-            features=features,
-        )
-    if code == "group_required":
-        return _(
-            "Group '%(group)s' needs a choice: select one of %(features)s",
-            group=violation.get("group"),
-            features=features,
+            "%(features)s cannot go together in one product",
+            features=_names(violation.get("features")),
         )
     return str(code)
+
+
+def _forced_on_message(reason: dict) -> str:
+    if reason.get("by"):
+        return _("Required by %(features)s", features=_names(reason["by"]))
+    return _("Every product of this line has it")
+
+
+def _forced_off_message(reason: dict) -> str:
+    if reason.get("missing"):
+        return _(
+            "Needs %(feature)s, which this line does not have",
+            feature=reason["missing"],
+        )
+    if reason.get("by"):
+        return _("Not compatible with %(features)s", features=_names(reason["by"]))
+    return _("No product of this line can have it")
+
+
+def _pending_message(group: dict) -> str:
+    if group.get("kind") == "alternative":
+        return _("Choose one in %(group)s", group=group.get("owner"))
+    return _("Choose at least one in %(group)s", group=group.get("owner"))
 
 
 def _product_name_message(result: dict, typed: str = "") -> str | None:
@@ -61,38 +74,50 @@ def index():
 
 @configurator_bp.route("/configurator/<spl_name>", methods=["GET"])
 def configure(spl_name):
+    index = configurator_service.get_index()
     spl = configurator_service.get_spl(spl_name)
-    model = (spl or {}).get("model") or {}
-    if not model.get("features"):
+    engine = configurator_service.engine(spl, index)
+    if engine is None:
         abort(404)
     # Model features absent from the index render marked as "external";
     # the others carry their description, released version and, when the
     # product installs the marketplace, a link to their page there.
-    index = configurator_service.get_index()
     known = configurator_service.index_feature_shorts()
     tree = configurator_service.feature_tree(
-        model,
-        known_shorts=known,
+        engine,
         catalog=configurator_service.feature_catalog(index),
+        known_shorts=known,
     )
     _link_features(tree, known)
-    return render_template("configurator/configure.html", spl=spl, tree=tree)
+    return render_template(
+        "configurator/configure.html",
+        spl=spl,
+        tree=tree,
+        initial=configurator_service.initial_selection(engine),
+    )
 
 
-def _link_features(tree: dict, known: set[str]) -> None:
+def _link_features(node: dict, known: set[str]) -> None:
     """Point each published feature at its marketplace page.
 
     SOFT dependency on the marketplace feature: the endpoint is looked up at
     runtime, never imported, and a product without it simply has no links.
     """
     has_page = "marketplace.detail" in current_app.view_functions
-    members = [m for group in tree["groups"] for m in group["members"]]
-    for feature in tree["mandatory"] + tree["optional"] + members:
-        feature["url"] = (
-            url_for("marketplace.detail", short=feature["short"])
-            if has_page and feature["short"] in known
-            else None
-        )
+    stack = [node]
+    while stack:
+        current = stack.pop()
+        features = current["options"] + [
+            member for group in current["choices"] for member in group["members"]
+        ]
+        for feature in features:
+            feature["url"] = (
+                url_for("marketplace.detail", short=feature["short"])
+                if has_page and feature["short"] in known
+                else None
+            )
+        stack.extend(features)
+        stack.extend(current["sections"])
 
 
 def _bad_request(message):
@@ -119,5 +144,11 @@ def validate_selection(spl_name):
         abort(404)
     for violation in result["violations"]:
         violation["message"] = _violation_message(violation)
+    for reason in result["forced_on"].values():
+        reason["message"] = _forced_on_message(reason)
+    for reason in result["forced_off"].values():
+        reason["message"] = _forced_off_message(reason)
+    for group in result["pending"]:
+        group["message"] = _pending_message(group)
     result["product_name_message"] = _product_name_message(result, product_name)
     return jsonify(result)
