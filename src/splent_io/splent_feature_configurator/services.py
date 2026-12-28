@@ -21,6 +21,7 @@ from pathlib import Path
 
 from flask import current_app, has_app_context
 
+from splent_io.splent_feature_configurator import bundle
 from splent_io.splent_feature_configurator.engine import ModelError, engine_for
 
 INDEX_SCHEMA = 1
@@ -517,3 +518,14 @@ class ConfiguratorService:
             else []
         )
         return result
+
+    def download(
+        self, spl_name: str, selected: list[str], product_name: str, language: str
+    ) -> tuple[str, bytes] | None:
+        """The product as a zip that starts with Docker alone: its name and
+        its bytes. ``None`` when the selection is not a complete product."""
+        result = self.validate(spl_name, selected, product_name)
+        if result is None or not result["commands"]:
+            return None
+        name = result["product_name"]
+        return name, bundle.build(name, result["commands"], language)

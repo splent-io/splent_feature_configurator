@@ -262,3 +262,19 @@ msgstr ""
 "El índice del marketplace no está disponible ahora mismo. Vuelve a "
 "intentarlo cuando se haya construido el índice o cuando esté configurada "
 "SPLENT_INDEX_URL."
+
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html
+msgid "Ready to run"
+msgstr "Listo para arrancar"
+
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html
+msgid "You only need Docker. Unzip it, open start, and your product opens in the browser."
+msgstr "Solo necesitas Docker. Descomprímelo, abre start y tu producto se abre en el navegador."
+
+#: src/splent_io/splent_feature_configurator/templates/configurator/configure.html
+msgid "Download product"
+msgstr "Descargar producto"
+
+#: src/splent_io/splent_feature_configurator/routes.py
+msgid "These features do not make a complete product"
+msgstr "Estas features no forman un producto completo"

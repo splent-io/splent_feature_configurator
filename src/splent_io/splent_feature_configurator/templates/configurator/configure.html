@@ -145,6 +145,15 @@
     #cfg-commands .cfg-cmd + .cfg-cmd { margin-top: .3rem; }
     #cfg-commands .cfg-cmd::before { content: "$ "; white-space: pre; opacity: .45; }
     #cfg-commands .cfg-cmd__chunk { display: inline-block; white-space: pre; text-indent: 0; vertical-align: top; }
+.cfg-download {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .6rem;
+    width: 100%;
+    margin-top: 1.25rem;
+    padding: .8rem 1.25rem;
+}
 </style>
 {% endblock %}
 
@@ -261,6 +270,15 @@
                 <ul id="cfg-params" class="cfg-params"></ul>
             </section>
 
+            <section id="cfg-download-section" class="cfg-aside-block is-hidden">
+                <h3 class="cfg-aside-block__title">{{ ck.icon("download") }}{{ _("Ready to run") }}</h3>
+                <p class="cfg-aside-block__hint">{{ _("You only need Docker. Unzip it, open start, and your product opens in the browser.") }}</p>
+                <a id="cfg-download" class="btn btn-primary cfg-download" href="#" download
+                   data-url="{{ url_for('configurator.download', spl_name=spl.name) }}">
+                    {{ ck.icon("download") }}<span>{{ _("Download product") }}</span>
+                </a>
+            </section>
+
             <section id="cfg-commands-section" class="cfg-aside-block is-hidden">
                 <h3 class="cfg-aside-block__title">{{ ck.icon("terminal") }}{{ _("Build commands") }}</h3>
                 <p class="cfg-aside-block__hint">{{ _("Run these in your SPLENT workspace.") }}</p>
@@ -314,6 +332,8 @@
     var paramsSection = document.getElementById("cfg-params-section");
     var paramsList = document.getElementById("cfg-params");
     var commandsSection = document.getElementById("cfg-commands-section");
+    var downloadSection = document.getElementById("cfg-download-section");
+    var downloadLink = document.getElementById("cfg-download");
     var commandsPre = document.getElementById("cfg-commands");
     var copyButton = document.getElementById("cfg-copy");
     var copyLabel = document.getElementById("cfg-copy-label");
@@ -476,7 +496,8 @@
         items(paramsList, (data.parameters || []).map(function (p) { return p.says || p.node; }));
         if ((data.parameters || []).length) { show(paramsSection); } else { hide(paramsSection); }
 
-        hide(statusValid); hide(statusIncomplete); hide(statusInvalid); hide(commandsSection);
+        hide(statusValid); hide(statusIncomplete); hide(statusInvalid);
+        hide(downloadSection); hide(commandsSection);
         var state;
         if (violations.length) {
             state = "invalid";
@@ -485,6 +506,10 @@
         } else if (data.selection_valid) {
             state = "valid";
             show(statusValid);
+            downloadLink.href = downloadLink.dataset.url +
+                "?name=" + encodeURIComponent(data.product_name) +
+                "&selected=" + Array.from(decisions).map(encodeURIComponent).join(",");
+            show(downloadSection);
             renderCommands(data.commands || []);
             show(commandsSection);
         } else {

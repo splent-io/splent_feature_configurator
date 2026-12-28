@@ -32,11 +32,11 @@ exclude = ["*.tests", "*.tests.*"]
 cli_version = "1.14.0"
 
 [tool.splent.contract]
-description = "UVL configurator for the SPLENT marketplace. Pick an SPL and select features while a SAT solver says what each choice pulls in or rules out; the splent commands appear only for a complete product"
+description = "UVL configurator for the SPLENT marketplace. Pick an SPL and select features while a SAT solver says what each choice pulls in or rules out; a complete product comes with its splent commands and a download that starts with Docker alone"
 archetype = "light"
 
 [tool.splent.contract.provides]
-routes     = ["/configurator", "/configurator/<spl_name>", "/configurator/<spl_name>/validate"]
+routes     = ["/configurator", "/configurator/<spl_name>", "/configurator/<spl_name>/download", "/configurator/<spl_name>/validate"]
 blueprints = ["configurator_bp"]
 models     = []
 commands   = []

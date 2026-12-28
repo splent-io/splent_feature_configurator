@@ -1,4 +1,13 @@
-from flask import abort, current_app, jsonify, render_template, request, url_for
+from flask import (
+    abort,
+    current_app,
+    jsonify,
+    make_response,
+    render_template,
+    request,
+    url_for,
+)
+from flask_babel import get_locale
 from flask_babel import gettext as _
 
 from splent_io.splent_feature_configurator import configurator_bp
@@ -152,3 +161,25 @@ def validate_selection(spl_name):
         group["message"] = _pending_message(group)
     result["product_name_message"] = _product_name_message(result, product_name)
     return jsonify(result)
+
+
+@configurator_bp.route("/configurator/<spl_name>/download", methods=["GET"])
+def download(spl_name):
+    """The configured product as a zip. The address holds the selection, so
+    nothing is stored and the same address gives the same product."""
+    if configurator_service.engine(configurator_service.get_spl(spl_name)) is None:
+        abort(404)
+    found = configurator_service.download(
+        spl_name,
+        [name for name in request.args.get("selected", "").split(",") if name],
+        request.args.get("name", ""),
+        str(get_locale() or "en").split("_")[0],
+    )
+    if found is None:
+        return _bad_request(_("These features do not make a complete product"))
+    name, data = found
+    response = make_response(data)
+    response.headers["Content-Type"] = "application/zip"
+    response.headers["Content-Disposition"] = f'attachment; filename="{name}.zip"'
+    response.headers["Cache-Control"] = "no-store"
+    return response
