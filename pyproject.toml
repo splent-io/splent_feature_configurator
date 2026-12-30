@@ -14,7 +14,7 @@ dependencies = [
     "flamapy-fw>=2.5.0,<2.7",
     "flamapy-fm>=2.5.0,<2.7",
     "flamapy-sat>=2.5.0,<2.7",
-    "splent_framework>=1.30.0",
+    "splent_framework>=1.47.0",
 ]
 
 [tool.uv]
