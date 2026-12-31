@@ -8,6 +8,7 @@ instead of at the hyphen of "splent-io".
 """
 
 import pytest
+from flask import url_for
 
 from splent_io.splent_feature_configurator.services import ConfiguratorService
 from splent_framework.services.service_locator import (
@@ -177,7 +178,9 @@ def test_a_card_links_to_the_feature_page_in_a_new_tab(page):
     redis = _card(html, "session_redis")
 
     if "marketplace.detail" in app.view_functions:
-        assert 'href="/features/session_redis"' in redis
+        with app.test_request_context():
+            sheet = url_for("marketplace.detail", short="session_redis")
+        assert f'href="{sheet}"' in redis
         assert 'target="_blank"' in redis
         assert "session_redis in the marketplace, in a new tab" in redis
     else:
