@@ -177,7 +177,7 @@ def test_a_card_links_to_the_feature_page_in_a_new_tab(page):
     redis = _card(html, "session_redis")
 
     if "marketplace.detail" in app.view_functions:
-        assert 'href="/marketplace/session_redis"' in redis
+        assert 'href="/features/session_redis"' in redis
         assert 'target="_blank"' in redis
         assert "session_redis in the marketplace, in a new tab" in redis
     else:
