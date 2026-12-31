@@ -112,6 +112,7 @@
     .cfg-choice__head { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: 0 0 .6rem; font-weight: 700; font-size: .92rem; color: #0a0f1a; }
     .cfg-choice__head .store-icon { color: #1a73b2; }
     .cfg-choice__hint { color: #5b6880; font-weight: 500; font-size: .82rem; }
+    html[data-theme="dark"] .cfg-choice__hint { color: #9fadc6; }
     .cfg-choice__pending { display: none; margin: -.2rem 0 .6rem; color: #8a6a00; font-size: .82rem; font-weight: 600; }
     .cfg-choice--pending { border-style: solid; border-color: #e9c95a; background: #fffcf0; }
     .cfg-choice--pending .cfg-choice__pending { display: block; }
@@ -283,7 +284,7 @@
                 <h3 class="cfg-aside-block__title">{{ ck.icon("terminal") }}{{ _("Build commands") }}</h3>
                 <p class="cfg-aside-block__hint">{{ _("Run these in your SPLENT workspace.") }}</p>
                 <div class="store-terminal store-terminal--lines">
-                    <pre id="cfg-commands"></pre>
+                    <pre id="cfg-commands" tabindex="0" role="region" aria-label="{{ _('Build commands') }}"></pre>
                 </div>
                 <div class="cfg-terminal-actions">
                     <button type="button" id="cfg-copy" class="store-copy"
